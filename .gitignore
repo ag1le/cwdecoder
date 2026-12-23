@@ -1,0 +1,18 @@
+# local environment and caches
+.venv/
+__pycache__/
+.pytest_cache/
+
+# callsign data files, which are not this project's to distribute
+data/
+
+# generated output and recordings
+views/
+captures/
+
+# local working material
+extracted/
+forms/
+kiwisdr/
+media/
+articles/

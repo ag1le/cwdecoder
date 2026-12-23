@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CW traffic – live</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #121821; --line: #243042; --text: #d7dde5; --dim: #8593a3;
+    --accent: #f2b84b; --known: #6fd08c; --typical: #6fb1ff; --unusual: #c9a4ff;
+    --unchecked: #d7dde5; --kw: #5fc9c9; --warn: #ff8a70; --labels: 260px; --axis: 62px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  header .meta { color: var(--dim); }
+  #dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dim); margin-right: 6px; }
+  #dot.ok { background: var(--known); } #dot.bad { background: var(--warn); }
+  /* a receiver's name can be a whole sentence: it gives way, the controls after it do not */
+  #statusbox { flex: 0 1 auto; min-width: 0; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #rx, #tune, #gainbox, #anticlick, #audio, #save { flex: none; }
+  #meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #clip { color: var(--warn); display: none; }
+  #tune { display: inline-flex; align-items: center; gap: 4px; }
+  #tune button { background: none; color: var(--dim); border: 1px solid var(--line); border-radius: 4px;
+                 padding: 2px 6px; font: inherit; font-size: 11px; cursor: pointer; }
+  #tune button:disabled { opacity: .35; cursor: default; }
+  #freq { width: 92px; background: #06090f; color: var(--accent); border: 1px solid var(--line); border-radius: 4px;
+          padding: 2px 6px; font: 14px ui-monospace, Menlo, Consolas, monospace; text-align: right; }
+  #freq:focus { outline: 1px solid var(--accent); }
+  #tunemsg { color: var(--warn); }
+  #gainbox { color: var(--dim); font-size: 12px; white-space: nowrap; }
+  #gain { width: 52px; background: #06090f; color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+          padding: 2px 4px; font: 12px ui-monospace, Menlo, Consolas, monospace; text-align: right; }
+  #gain:focus { outline: 1px solid var(--accent); }
+  #wf { cursor: crosshair; }
+  #anticlick, #audio, #save { background: none; color: var(--dim); border: 1px solid var(--line); border-radius: 4px;
+               padding: 2px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+  #anticlick.on, #audio.on { color: var(--accent); border-color: var(--accent); }
+  #rx { background: none; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 9px;
+        font: inherit; font-size: 12px; cursor: pointer; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #rx.on { border-color: var(--accent); }
+  #rxpanel { display: none; position: absolute; z-index: 5; top: 44px; left: 16px; width: min(560px, calc(100vw - 32px));
+             background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 30px #000a; }
+  #rxpanel.on { display: block; }
+  #rxbar { display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); }
+  #rxq { flex: 1; min-width: 0; background: #06090f; color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+         padding: 4px 8px; font: inherit; }
+  #rxq:focus { outline: 1px solid var(--accent); }
+  #rxsort { background: none; color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 2px 9px;
+            font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  #rxlist { max-height: 60vh; overflow-y: auto; }
+  .rx { padding: 7px 12px; border-top: 1px solid var(--line); cursor: pointer; }
+  .rx:first-child { border-top: 0; }
+  .rx:hover { background: #1b2431; }
+  .rx.cur { box-shadow: inset 3px 0 var(--accent); }
+  .rx.full { opacity: .45; cursor: default; }
+  .rx b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rx span { color: var(--dim); font-size: 12px; }
+  #rxnote { padding: 7px 12px; color: var(--dim); font-size: 12px; border-top: 1px solid var(--line); }
+  .legend { margin-left: auto; display: flex; gap: 14px; color: var(--dim); font-size: 12px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+
+  #stage { display: flex; border-bottom: 1px solid var(--line); }
+  #wrap { flex: 1; min-width: 0; position: relative; }
+  #wf { display: block; width: 100%; image-rendering: pixelated; }
+  #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #axis { width: var(--axis); position: relative; border-left: 1px solid var(--line);
+          color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+  #axis div { position: absolute; left: 0; padding-left: 9px; transform: translateY(-50%); white-space: nowrap; }
+  #axis div::before { content: ""; position: absolute; left: 0; top: 50%; width: 6px; border-top: 1px solid var(--dim); }
+  #labels { width: var(--labels); position: relative; border-left: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+  #labels svg { position: absolute; inset: 0; pointer-events: none; }
+  .label { position: absolute; left: 26px; right: 6px; transform: translateY(-50%); height: 20px;
+           line-height: 20px; padding: 0 6px; border-radius: 4px; cursor: pointer; white-space: nowrap;
+           overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .label:hover { background: #1b2431; }
+  .label.sel { background: #2a2413; outline: 1px solid var(--accent); }
+  .label.idle { opacity: .45; }
+  .label .none { color: var(--dim); font-weight: 400; }
+  .count { color: var(--dim); font-weight: 400; font-size: 12px; margin-left: 2px; }
+
+  #feed { padding: 12px 16px 30px; }
+  #feed h2 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
+  #feed h2 a { color: var(--accent); font-weight: 400; margin-left: 10px; cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 5px 12px 5px 0; vertical-align: top; border-top: 1px solid var(--line); }
+  td.num { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; width: 1%; }
+  td.frq { color: var(--text); cursor: pointer; }
+  td.txt { font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .03em; word-break: break-word; }
+  td.line { max-width: 0; width: 99%; overflow: hidden; }
+  td.line div { white-space: nowrap; float: right; min-width: 100%; }   /* newest text stays visible at the right */
+  tr.idle td { opacity: .5; }
+  .sep { color: var(--dim); }
+  tr.live td.txt { box-shadow: inset 3px 0 var(--accent); padding-left: 9px; }
+  .known { color: var(--known); } .typical { color: var(--typical); } .unusual { color: var(--unusual); }
+  .unchecked { color: var(--unchecked); } .kw { color: var(--kw); } .bad { color: var(--dim); }
+  .call { font-weight: 700; }
+  .variant { color: var(--dim); text-decoration: underline dotted; cursor: help; }
+  .hint { color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>CW traffic</h1>
+  <span class="meta" id="statusbox"><span id="dot"></span><span id="status">connecting…</span></span>
+  <button id="rx" title="Listen on another KiwiSDR (R)">Receiver ▾</button>
+  <span id="tune">
+    <button id="dialdn">▼</button>
+    <input id="freq" spellcheck="false" autocomplete="off" title="Operating frequency in kHz. Type a frequency and press Enter to tune there (F puts the cursor here)">
+    <button id="dialup">▲</button>
+  </span>
+  <span id="gainbox"><label title="Gain of the receiver's output in dB; its own automatic gain control is off. Lower it when the input clips, raise it when the waterfall is dark. Enter or the arrow keys set it, and end the automatic setting">gain
+    <input id="gain" type="number" min="0" max="120" step="5"> dB</label>
+    <label title="Let the decoder set the gain: down at once when the input comes near clipping, up again in small steps after a quiet minute"><input id="gainauto" type="checkbox">auto</label></span>
+  <button id="anticlick" title="Hide the key clicks around strong signals on the waterfall"></button>
+  <button id="audio" title="Play the frequency you are tuned to, as a 600 Hz tone through a 400 Hz filter (A)"></button>
+  <button id="save" title="Save the last five minutes of what the receiver sent, and the copy made of it, to the captures folder: for looking into bad copy afterwards (S)">Save</button>
+  <span id="clip">input clipping – lower the gain</span>
+  <span id="tunemsg"></span>
+  <span class="meta" id="meta"></span>
+  <span class="legend" id="legend"></span>
+</header>
+<div id="rxpanel">
+  <div id="rxbar">
+    <input id="rxq" spellcheck="false" autocomplete="off" placeholder="Search by name, place, antenna or address">
+    <button id="rxsort"></button>
+  </div>
+  <div id="rxlist"></div>
+  <div id="rxnote"></div>
+</div>
+<div id="stage">
+  <div id="wrap"><canvas id="wf"></canvas><svg id="overlay"></svg></div>
+  <div id="axis"></div>
+  <div id="labels"><svg id="leaders"></svg></div>
+</div>
+<div id="feed"><p class="hint">Waiting for the first decode…</p></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+const SECONDS = 60;                      // waterfall width
+const KEYWORDS = new Set(("CQ DE TEST TU 73 K KN BK SK AR SST QRZ QRL UR ES R RR GM GA GE GN OP NAME RST ANT RIG WX HR FB "
+  + "5NN 599 DX PSE AGN TNX TKS OM CUL QTH QSL QRS QRM QSB PWR QRL?").split(" "));
+const CALL = /^(?:[A-Z0-9]{1,4}\/)?(?:[A-Z]{1,2}|\d[A-Z]{1,2})\d{1,4}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?$/;
+const STOPS = [[0, [6, 10, 18]], [.30, [14, 44, 84]], [.55, [24, 120, 140]], [.78, [120, 200, 170]], [1, [255, 246, 196]]];
+const LUT = new Uint8Array(256 * 3);
+for (let i = 0; i < 256; i++) {
+  const v = i / 255; let k = 1; while (k < STOPS.length - 1 && STOPS[k][0] < v) k++;
+  const [p0, c0] = STOPS[k - 1], [p1, c1] = STOPS[k], u = (v - p0) / (p1 - p0);
+  for (let j = 0; j < 3; j++) LUT[i * 3 + j] = c0[j] + (c1[j] - c0[j]) * u;
+}
+
+const BANDS = [1800, 3500, 5351.5, 7000, 10100, 14000, 18068, 21000, 24890, 28000];   // band bottoms, kHz
+const dialStep = () => Math.round(S.fHigh / 1000);   // kHz moved by PgUp / PgDn: half the waterfall
+const SNAP_HZ = 45;                      // a click this close to a station tunes to the station
+
+// `tuned` is the operating frequency in Hz (absolute), or null when no frequency is picked.
+let S = null, nextCol = 0, ctx = null, W = 0, H = 0, tuned = null, built = false, lastOk = 0;
+let arriving = null;                     // dial change asked for: {lo, then: frequency to pick once it shows}
+let antiClick = localStorage.getItem("antiClick") !== "0";
+
+function el(tag, attrs, parent, text) {
+  const svg = tag === "line" || tag === "rect" || tag === "circle" || tag === "text";
+  const e = svg ? document.createElementNS(SVG, tag) : document.createElement(tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const y = f => (S.fHigh - f) / (S.fHigh - S.fLow) * H;
+const kHz = f => ((S.lo + f) / 1000).toFixed(2);
+const utc = t => new Date((S.epoch + t) * 1000).toISOString().substr(11, 8);
+
+function build() {
+  built = true;
+  W = SECONDS * S.colsPerS; H = S.rows;
+  const cv = $("wf"); cv.width = W; cv.height = H; cv.style.height = H + "px";
+  ctx = cv.getContext("2d"); ctx.fillStyle = "#06090f"; ctx.fillRect(0, 0, W, H);
+  showAntiClick();
+  for (const id of ["axis", "labels"]) $(id).style.height = H + "px";
+  $("axis").textContent = ""; $("legend").textContent = "";
+  $("dialup").disabled = $("dialdn").disabled = !S.canTune;
+  $("dialup").title = "Move the dial " + dialStep() + " kHz up (PgUp). Shift-click: band above";
+  $("dialdn").title = "Move the dial " + dialStep() + " kHz down (PgDn). Shift-click: band below";
+  $("leaders").setAttribute("width", "100%"); $("leaders").setAttribute("height", H);
+  const span = S.fHigh - S.fLow, step = [100, 200, 250, 500, 1000, 2000, 5000].find(s => span / s <= 12) || 10000;
+  for (let f = Math.ceil((S.lo + S.fLow) / step) * step; f <= S.lo + S.fHigh; f += step)
+    el("div", { style: "top:" + y(f - S.lo) + "px" }, $("axis"), (f / 1000).toFixed(step < 1000 ? 2 : 0));
+  if (S.validated) for (const [k, name] of [["known", "known call"], ["typical", "typical pattern"], ["unusual", "unusual pattern"]]) {
+    const s = el("span", {}, $("legend")); el("i", { style: "background:var(--" + k + ")" }, s); s.append(name);
+  }
+  nextCol = Math.max(0, S.col - W);
+}
+
+function showAntiClick() {
+  $("anticlick").className = antiClick ? "on" : "";
+  $("anticlick").textContent = "Anti-click " + (antiClick ? "on" : "off");
+}
+$("anticlick").onclick = () => {
+  antiClick = !antiClick;
+  localStorage.setItem("antiClick", antiClick ? "1" : "0");
+  showAntiClick();
+  if (!built) return;
+  ctx.fillRect(0, 0, W, H);                               // draw the whole width again, the other way
+  nextCol = Math.max(0, S.col - W);
+  pullColumns().then(render, () => {});
+};
+
+async function pullColumns() {
+  const mode = antiClick, since = nextCol;
+  const buf = await (await fetch("/cols?since=" + since + "&anticlick=" + (mode ? 1 : 0))).arrayBuffer();
+  if (mode !== antiClick || since !== nextCol) return;    // switched, or drawn by another call, meanwhile
+  const dv = new DataView(buf), first = dv.getUint32(0, true), n = dv.getUint32(4, true);
+  if (!n) return;
+  const data = new Uint8Array(buf, 8), m = Math.min(n, W), skip = n - m;
+  ctx.drawImage(ctx.canvas, -m, 0);                       // scroll left
+  const img = ctx.createImageData(m, H);
+  for (let c = 0; c < m; c++) for (let r = 0; r < H; r++) {
+    const v = data[(skip + c) * H + r] * 3, o = (r * m + c) * 4;
+    img.data[o] = LUT[v]; img.data[o + 1] = LUT[v + 1]; img.data[o + 2] = LUT[v + 2]; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, W - m, 0);
+  nextCol = first + n;
+}
+
+// ----- audio -----
+
+// The decoder hands out the tuned frequency's audio in pieces; each is queued to play right after the one before.
+let audio = null;                        // {ctx, next: sample wanted next, at: when the next piece plays, epoch}
+
+function showAudio() {
+  $("audio").className = audio ? "on" : "";
+  $("audio").textContent = "Audio " + (audio ? "on" : "off");
+}
+$("audio").onclick = () => {
+  if (audio) { audio.ctx.close(); audio = null; }
+  else if (S) {
+    let ctx;
+    try { ctx = new AudioContext({ sampleRate: S.fs }); } catch (e) { ctx = new AudioContext(); }
+    audio = { ctx, next: -1, at: 0, epoch: S.epoch };
+    pumpAudio();
+    if (tuned == null) say("audio plays the frequency you tune to: click the waterfall or a station");
+  }
+  showAudio();
+};
+showAudio();
+
+async function pumpAudio() {
+  const a = audio;
+  if (!a) return;
+  try {
+    if (S && tuned != null) {
+      if (a.epoch !== S.epoch) { a.epoch = S.epoch; a.next = -1; }       // the dial moved: the stream began again
+      const buf = await (await fetch("/audio?since=" + a.next + "&f=" + (tuned - S.lo).toFixed(1))).arrayBuffer();
+      if (a !== audio) return;
+      const dv = new DataView(buf), start = dv.getFloat64(0, true), n = dv.getUint32(8, true), fs = dv.getUint32(12, true);
+      const now = a.ctx.currentTime;
+      if (n && a.at - now < 0.8) {                         // further ahead than that, a piece is dropped to catch up
+        const pcm = new Int16Array(buf, 16, n), b = a.ctx.createBuffer(1, n, fs), ch = b.getChannelData(0);
+        for (let i = 0; i < n; i++) ch[i] = pcm[i] / 32768;
+        const src = a.ctx.createBufferSource();
+        src.buffer = b; src.connect(a.ctx.destination);
+        if (a.at < now + 0.02) a.at = now + 0.2;           // starting, or ran dry: a fifth of a second in hand
+        src.start(a.at);
+        a.at += n / fs;
+      }
+      a.next = start + n;
+    } else a.next = -1;
+  } catch (e) { a.next = -1; }
+  if (a === audio) setTimeout(pumpAudio, 120);
+}
+
+// ----- tuning -----
+
+function say(msg, ms) {
+  $("tunemsg").textContent = msg;
+  clearTimeout(say.timer);
+  if (msg) say.timer = setTimeout(() => { $("tunemsg").textContent = ""; }, ms || 4000);
+}
+const nearest = (f, within) => S.tracks.filter(tr => Math.abs(tr.freq - f) < within)
+  .sort((a, b) => Math.abs(a.freq - f) - Math.abs(b.freq - f))[0] || null;
+const band = () => Math.max(0, BANDS.findLastIndex(b => b <= S.lo / 1000));
+
+// Move the receiver's dial; `then` is the operating frequency (Hz) to pick once it is there.
+async function setDial(khz, then) {
+  if (!S.canTune) { say("the dial cannot be moved while replaying a recording"); return; }
+  try {
+    const r = await fetch("/tune?khz=" + khz.toFixed(3), { method: "POST" }), j = await r.json();
+    if (!r.ok) { say(j.error || "could not tune"); return; }
+    say(""); tuned = null;
+    arriving = { lo: j.lo, then: then == null ? null : then };
+  } catch (e) { say("could not reach the decoder"); }
+}
+
+// ----- receivers -----
+
+let rxNearest = localStorage.getItem("rxNearest") === "1", rxBusy = false;
+const rxOpen = () => $("rxpanel").classList.contains("on");
+function rxShow(on) {
+  $("rxpanel").classList.toggle("on", on); $("rx").classList.toggle("on", on);
+  if (on) { $("rxq").focus(); rxLoad(); }
+}
+function rxRow(r, name, detail) {
+  const d = el("div", { class: "rx" + (r.current ? " cur" : "") + (r.full && !r.current ? " full" : "") }, $("rxlist"));
+  el("b", {}, d, name); el("span", {}, d, detail);
+  if (!r.current && !r.full) d.onclick = () => rxPick(r, name);
+}
+async function rxLoad() {
+  $("rxsort").textContent = rxNearest ? "Nearest first" : "Best signal first";
+  const asked = $("rxq").value;
+  try {
+    const j = await (await fetch("/receivers?sort=" + (rxNearest ? "km" : "snr") + "&q=" + encodeURIComponent(asked))).json();
+    if (asked !== $("rxq").value) return;                 // an answer to what is no longer in the box
+    $("rxlist").textContent = "";
+    if (j.error) { $("rxnote").textContent = j.error; return; }
+    $("rxsort").style.display = j.distances ? "" : "none";
+    if (!asked) rxRow(j.home, "Your receiver", j.home.host + ":" + j.home.port);
+    j.list.forEach(r => rxRow(r, r.name, [r.km != null ? r.km + " km" : null, r.users + " of " + r.max + " in use",
+      r.snr != null ? "SNR " + r.snr + " dB" : null, r.antenna].filter(Boolean).join(" · ")));
+    $("rxnote").textContent = (j.matched > j.list.length ? j.list.length + " of " : "") + j.matched + " public receivers cover "
+      + (S.lo / 1000).toFixed(1) + " kHz. They belong to other people: many limit how long one listener may stay.";
+  } catch (e) { $("rxnote").textContent = "could not reach the decoder"; }
+}
+async function rxPick(r, name) {
+  if (rxBusy) return;
+  rxBusy = true; $("rxnote").textContent = "Connecting to " + name + "…";
+  try {
+    const res = await fetch("/receiver?host=" + encodeURIComponent(r.host) + "&port=" + r.port, { method: "POST" }), j = await res.json();
+    if (res.ok) rxShow(false);                            // the page loads again when the new receiver's data arrives
+    else $("rxnote").textContent = j.error || "could not connect";
+  } catch (e) { $("rxnote").textContent = "could not reach the decoder"; }
+  rxBusy = false;
+}
+$("rx").onclick = () => rxShow(!rxOpen());
+$("rxsort").onclick = () => { rxNearest = !rxNearest; localStorage.setItem("rxNearest", rxNearest ? "1" : "0"); rxLoad(); };
+$("rxq").oninput = () => { clearTimeout(rxLoad.timer); rxLoad.timer = setTimeout(rxLoad, 200); };
+$("rxq").onkeydown = ev => { ev.stopPropagation(); if (ev.key === "Escape") rxShow(false); };
+document.addEventListener("mousedown", ev => {
+  if (rxOpen() && !$("rxpanel").contains(ev.target) && ev.target !== $("rx")) rxShow(false);
+});
+
+// Operating frequency to `hz`: inside the waterfall it is only a pick, outside it the dial follows.
+function tuneAt(hz) {
+  const margin = 200;
+  if (hz >= S.lo + S.fLow + margin && hz <= S.lo + S.fHigh - margin) {
+    const tr = nearest(hz - S.lo, 20);
+    tuned = tr ? S.lo + tr.freq : hz; say(""); render();
+  } else setDial(hz / 1000, hz);
+}
+
+function step(dir) {                                      // next station higher or lower
+  const at = tuned == null ? -dir * Infinity : tuned - S.lo;
+  const heard = S.tracks.filter(tr => S.now - tr.last <= 120 && (tr.freq - at) * dir > 20)
+    .sort((a, b) => (a.freq - b.freq) * dir);
+  if (heard.length) { tuned = S.lo + heard[0].freq; render(); }
+}
+const moveDial = dir => setDial(S.lo / 1000 + dir * dialStep());
+const moveBand = dir => {
+  const i = Math.min(BANDS.length - 1, Math.max(0, band() + dir));
+  setDial(BANDS[i] + dialStep());                         // the bottom of the band at the waterfall's lower edge
+};
+
+$("wf").onclick = ev => {
+  if (!S) return;
+  const f = S.fHigh - ev.offsetY / $("wf").clientHeight * (S.fHigh - S.fLow), tr = nearest(f, SNAP_HZ);
+  tuned = S.lo + (tr ? tr.freq : f); render();
+};
+$("dialup").onclick = ev => ev.shiftKey ? moveBand(1) : moveDial(1);
+$("dialdn").onclick = ev => ev.shiftKey ? moveBand(-1) : moveDial(-1);
+$("freq").onkeydown = ev => {
+  ev.stopPropagation();
+  if (ev.key === "Escape") { ev.target.blur(); render(); }
+  if (ev.key !== "Enter" || !S) return;
+  let v = parseFloat(ev.target.value.replace(",", "."));
+  if (!(v > 0)) { say("not a frequency"); return; }
+  if (v < 100) v *= 1000;                                 // typed in MHz
+  ev.target.blur(); tuneAt(v * 1000);
+};
+$("freq").onfocus = ev => ev.target.select();
+async function setGain() {
+  const v = parseFloat($("gain").value);
+  if (!(v >= 0)) { say("not a gain"); return; }
+  try {
+    const r = await fetch("/gain?db=" + Math.round(v), { method: "POST" }), j = await r.json();
+    if (r.ok) { S.gain = j.gain; S.autoGain = j.autoGain; $("gainauto").checked = j.autoGain; say(""); } else say(j.error || "could not set the gain");
+  } catch (e) { say("could not reach the decoder"); }
+}
+$("gainauto").onchange = async ev => {
+  try {
+    const r = await fetch("/gain?auto=" + (ev.target.checked ? 1 : 0), { method: "POST" }), j = await r.json();
+    if (r.ok) S.autoGain = j.autoGain; else say(j.error || "could not set the gain");
+  } catch (e) { say("could not reach the decoder"); }
+};
+$("gain").onkeydown = ev => { ev.stopPropagation(); if (ev.key === "Enter") ev.target.blur(); if (ev.key === "Escape") { ev.target.value = S.gain; ev.target.blur(); } };
+$("gain").onchange = setGain;
+$("save").onclick = async () => {
+  $("save").disabled = true;
+  try {
+    const r = await fetch("/save", { method: "POST" }), j = await r.json();
+    say(r.ok ? "saved " + (j.seconds >= 90 ? (j.seconds / 60).toFixed(1) + " min" : j.seconds + " s") + " to " + j.path
+             : j.error || "could not save", 12000);
+  } catch (e) { say("could not reach the decoder"); }
+  $("save").disabled = false;
+};
+document.onkeydown = ev => {
+  if (!S || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const k = ev.key;
+  if (k === "ArrowUp") step(1);
+  else if (k === "ArrowDown") step(-1);
+  else if (k === "PageUp") ev.shiftKey ? moveBand(1) : moveDial(1);
+  else if (k === "PageDown") ev.shiftKey ? moveBand(-1) : moveDial(-1);
+  else if (k === "End") setDial(BANDS[band()] + dialStep());
+  else if (k === "a" || k === "A") $("audio").onclick();
+  else if (k === "f" || k === "F") $("freq").focus();
+  else if ((k === "r" || k === "R") && S.canSwitch) rxShow(!rxOpen());
+  else if (k === "s" || k === "S") $("save").onclick();
+  else if (k === "Escape") { if (rxOpen()) rxShow(false); else { tuned = null; render(); } }
+  else return;
+  ev.preventDefault();
+};
+
+function paint(text, parent, calls) {
+  text.split(" ").forEach((w, n) => {
+    if (n) parent.append(" ");
+    const c = calls.find(c => c.call === w), v = calls.find(c => c.variants.includes(w));
+    if (c) el("span", { class: "call " + c.status }, parent, w);
+    else if (v) el("span", { class: "variant", title: "counted as " + v.call }, parent, w);
+    else if (KEYWORDS.has(w)) el("span", { class: "kw" }, parent, w);
+    else if (S.validated && CALL.test(w)) el("span", { class: "bad", title: "callsign-shaped, did not pass validation" }, parent, w);
+    else parent.append(w);
+  });
+}
+
+function render() {
+  // The waterfall's right edge is the newest column; decoded positions are in stream time.
+  const edge = nextCol / S.colsPerS, pxPerS = $("wf").clientWidth / SECONDS, cw = $("wf").clientWidth;
+  const X = t => cw - (edge - t) * pxPerS;
+  const ov = $("overlay"); ov.textContent = "";
+  for (let t = Math.ceil((edge - SECONDS) / 10) * 10; t <= edge; t += 10) {
+    if (t < 0) continue;
+    el("line", { x1: X(t), x2: X(t), y1: 0, y2: 6, stroke: "#8593a3" }, ov);
+    el("text", { x: X(t) + 4, y: 12, fill: "#8593a3", "font-size": 11 }, ov, utc(t));
+  }
+  if (tuned != null && (tuned < S.lo + S.fLow || tuned > S.lo + S.fHigh)) tuned = null;
+  const sel = tuned == null ? null : nearest(tuned - S.lo, 20);
+  if (sel) tuned = S.lo + sel.freq;                       // stay on the station as its measured frequency moves
+  if (document.activeElement !== $("freq")) $("freq").value = tuned == null ? (S.lo / 1000).toFixed(2) : kHz(tuned - S.lo);
+  if (tuned != null) {
+    const ty = y(tuned - S.lo);
+    el("line", { x1: 0, x2: cw, y1: ty, y2: ty, stroke: "#f2b84b", "stroke-opacity": sel ? .25 : .6, "stroke-dasharray": "2 5" }, ov);
+    el("line", { x1: cw - 10, x2: cw, y1: ty, y2: ty, stroke: "#f2b84b", "stroke-width": 3 }, ov);
+  }
+  for (const tr of S.tracks) for (const t of tr.tx) {
+    if (t.end < edge - SECONDS) continue;
+    const x0 = Math.max(0, X(t.start));
+    el("rect", { x: x0, y: y(tr.freq) - 9, width: Math.max(2, X(t.end) - x0), height: 18, fill: "none", rx: 3,
+                 stroke: "#f2b84b", "stroke-opacity": tr === sel ? 1 : .3, "stroke-width": tr === sel ? 2 : 1 }, ov);
+  }
+
+  // station labels
+  const lab = $("labels"), lead = $("leaders");
+  lab.querySelectorAll(".label").forEach(e => e.remove()); lead.textContent = "";
+  let last = -1e9;
+  for (const tr of S.tracks) {
+    if (S.now - tr.last > 120) continue;               // not heard for two minutes
+    const ty = y(tr.freq), ly = Math.min(H - 10, Math.max(10, Math.max(ty, last + 22)));
+    last = ly;
+    el("circle", { cx: 6, cy: ty, r: 3, fill: "#8593a3" }, lead);
+    el("line", { x1: 6, y1: ty, x2: 24, y2: ly, stroke: "#8593a3" }, lead);
+    const d = el("div", { class: "label" + (tr === sel ? " sel" : "") + (S.now - tr.last > 20 ? " idle" : ""),
+                          style: "top:" + ly + "px", title: kHz(tr.freq) + " kHz" }, lab);
+    if (tr.calls.length) tr.calls.slice(0, 3).forEach((c, n) => {
+      if (n) d.append(" ");
+      el("span", { class: c.status }, d, c.call);
+      if (c.count > 1) el("span", { class: "count" }, d, "×" + c.count);
+      if (c.suggest) el("span", { class: "count", title: "A known callsign one copying error away" }, d, c.suggest + "?");
+    });
+    else el("span", { class: "none" }, d, kHz(tr.freq) + " · no callsign");
+    d.onclick = () => { tuned = tr === sel ? null : S.lo + tr.freq; render(); };
+  }
+
+  // text: one line per frequency, in waterfall order; the tuned frequency shows its transmissions
+  const feed = $("feed"); feed.textContent = "";
+  const h = el("h2", {}, feed, tuned != null ? kHz(tuned - S.lo) + " kHz" : "All frequencies");
+  if (tuned != null) el("a", {}, h, "show all").onclick = () => { tuned = null; render(); };
+  if (tuned != null && !sel) { el("p", { class: "hint" }, feed, "No decoder on this frequency."); return; }
+  if (!S.tracks.some(tr => tr.tx.length)) { el("p", { class: "hint" }, feed, "Nothing copied yet."); return; }
+  const tb = el("table", {}, feed);
+  if (sel) {
+    for (const t of [...sel.tx].sort((a, b) => b.start - a.start).slice(0, 60)) {
+      const r = el("tr", { class: S.now - t.end < 3 ? "live" : "" }, tb);
+      el("td", { class: "num" }, r, utc(t.start));
+      el("td", { class: "num" }, r, t.wpm + " WPM");
+      el("td", { class: "num" }, r, Math.round(t.snr) + " dB");
+      paint(t.text, el("td", { class: "txt" }, r), sel.calls);
+    }
+    return;
+  }
+  for (const tr of [...S.tracks].sort((a, b) => b.freq - a.freq)) {
+    if (!tr.tx.length) continue;
+    const txs = [...tr.tx].sort((a, b) => a.start - b.start), t = txs[txs.length - 1];
+    const idle = S.now - tr.last > 20;
+    const r = el("tr", { class: (S.now - t.end < 3 ? "live" : "") + (idle ? " idle" : "") }, tb);
+    el("td", { class: "num frq", title: "Show this frequency's transmissions" }, r, kHz(tr.freq)).onclick = () => { tuned = S.lo + tr.freq; render(); };
+    el("td", { class: "num" }, r, utc(t.start));
+    el("td", { class: "num" }, r, t.wpm + " WPM");
+    el("td", { class: "num" }, r, Math.round(t.snr) + " dB");
+    // running text, oldest first, keeping what fits on one line
+    const cell = el("td", { class: "txt line" }, r), inner = el("div", {}, cell);
+    let n = 0, from = txs.length;
+    while (from > 0 && n + txs[from - 1].text.length < 400) n += txs[--from].text.length + 3;
+    txs.slice(from).forEach((x, i) => {
+      if (i) el("span", { class: "sep" }, inner, " · ");
+      paint(x.text, inner, tr.calls);
+    });
+  }
+}
+
+async function poll() {
+  try {
+    const next = await (await fetch("/state")).json();
+    // a restarted decoder may have a new page: load it. A moved dial only needs a fresh waterfall.
+    if (S && next.boot !== S.boot) { location.reload(); return; }
+    if (S && (next.epoch !== S.epoch || next.lo !== S.lo)) built = false;
+    if (arriving && next.lo === arriving.lo) { tuned = arriving.then; arriving = null; }
+    S = next;
+    if (!built) build();
+    await pullColumns();
+    lastOk = Date.now();
+    $("status").textContent = S.status; $("statusbox").title = S.status;
+    $("rx").style.display = S.canSwitch ? "" : "none";
+    $("gainbox").style.display = S.gain == null ? "none" : "";
+    if (S.gain != null && document.activeElement !== $("gain")) $("gain").value = S.gain;
+    $("gainauto").checked = !!S.autoGain;
+    $("dot").className = /retrying|connecting|starting/.test(S.status) ? "bad" : "ok";
+    $("meta").textContent = "dial " + (S.lo / 1000).toFixed(2) + " kHz · " + S.tracks.length + " frequencies · decoding last "
+      + S.windowS + " s in " + S.decodeS.toFixed(1) + " s · " + utc(S.now) + " UTC";
+    $("clip").style.display = S.clip > 0.001 ? "inline" : "none";
+    render();
+  } catch (e) {
+    if (Date.now() - lastOk > 3000) { $("status").textContent = "decoder not running"; $("dot").className = "bad"; }
+  }
+  setTimeout(poll, 500);
+}
+poll();
+</script>
+</body>
+</html>

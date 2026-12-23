@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__ – CW traffic</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #121821; --line: #243042; --text: #d7dde5; --dim: #8593a3;
+    --accent: #f2b84b; --known: #6fd08c; --typical: #6fb1ff; --unusual: #c9a4ff;
+    --unchecked: #d7dde5; --kw: #5fc9c9; --labels: 250px; --axis: 62px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  header .meta { color: var(--dim); }
+  button { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+           border-radius: 6px; padding: 6px 14px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  #clock { font-variant-numeric: tabular-nums; min-width: 96px; }
+  .legend { margin-left: auto; display: flex; gap: 14px; color: var(--dim); font-size: 12px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+
+  #stage { display: flex; border-bottom: 1px solid var(--line); }
+  #scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; cursor: crosshair; }
+  #inner { position: relative; }
+  #inner img { display: block; image-rendering: pixelated; }
+  #overlay { position: absolute; inset: 0; pointer-events: none; }
+  #axis { width: var(--axis); position: relative; border-left: 1px solid var(--line);
+          color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+  #axis div { position: absolute; left: 0; padding-left: 9px; transform: translateY(-50%); white-space: nowrap; }
+  #axis div::before { content: ""; position: absolute; left: 0; top: 50%; width: 6px; border-top: 1px solid var(--dim); }
+  #labels { width: var(--labels); position: relative; border-left: 1px solid var(--line); background: var(--panel); }
+  #labels svg { position: absolute; inset: 0; pointer-events: none; }
+  .label { position: absolute; left: 26px; right: 6px; transform: translateY(-50%); height: 20px;
+           line-height: 20px; padding: 0 6px; border-radius: 4px; cursor: pointer; white-space: nowrap;
+           overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .label:hover { background: #1b2431; }
+  .label.sel { background: #2a2413; outline: 1px solid var(--accent); }
+  .label .none { color: var(--dim); font-weight: 400; }
+
+  #detail { padding: 14px 16px 30px; }
+  #detail h2 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
+  #detail .sub { color: var(--dim); margin-bottom: 10px; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 5px 12px 5px 0; vertical-align: top; border-top: 1px solid var(--line); }
+  td.num { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; width: 1%; }
+  td.txt { font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .03em; word-break: break-word; }
+  tr.tx { cursor: pointer; }
+  tr.tx:hover td { background: #121a25; }
+  tr.tx.now td.txt { box-shadow: inset 3px 0 var(--accent); padding-left: 9px; }
+  .known { color: var(--known); } .typical { color: var(--typical); } .unusual { color: var(--unusual); }
+  .unchecked { color: var(--unchecked); } .kw { color: var(--kw); } .bad { color: var(--dim); }
+  .call { font-weight: 700; }
+  .variant { color: var(--dim); text-decoration: underline dotted; cursor: help; }
+  .count { color: var(--dim); font-weight: 400; font-size: 12px; margin-left: 2px; }
+  .hint { color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="meta" id="meta"></span>
+  <button id="play">Play</button>
+  <span id="clock">0.0 s</span>
+  <span class="legend" id="legend"></span>
+</header>
+<div id="stage">
+  <div id="scroll"><div id="inner"><img id="wf" src="__WATERFALL__" alt="Waterfall"><svg id="overlay"></svg></div></div>
+  <div id="axis"></div>
+  <div id="labels"><svg id="leaders"></svg></div>
+</div>
+<div id="detail"></div>
+<audio id="audio" src="__AUDIO__" preload="auto"></audio>
+
+<script>
+const D = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+const KEYWORDS = new Set(("CQ DE TEST TU 73 K KN BK SK AR SST QRZ QRL UR ES R RR GM GA GE GN OP NAME RST ANT RIG WX HR FB "
+  + "5NN 599 DX PSE AGN TNX TKS OM CUL QTH QSL QRS QRM QSB PWR").split(" "));
+const CALL = /^(?:[A-Z0-9]{1,4}\/)?(?:[A-Z]{1,2}|\d[A-Z]{1,2})\d{1,4}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?$/;
+
+const scaleY = Math.max(1, Math.round(520 / D.h));
+const H = D.h * scaleY, W = D.w;
+const y = f => (D.fHigh - f) / (D.fHigh - D.fLow) * H;
+const x = t => t * D.fps;
+const kHz = f => ((D.lo + f) / 1000).toFixed(D.lo ? 2 : 3);
+const audio = $("audio");
+let selected = -1;
+
+function el(tag, attrs, parent, text) {
+  const e = tag === "line" || tag === "rect" || tag === "circle" ? document.createElementNS(SVG, tag) : document.createElement(tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+// ----- header -----
+$("title").textContent = D.file;
+$("meta").textContent = D.duration.toFixed(1) + " s · " + D.signals.length + " signal" + (D.signals.length === 1 ? "" : "s")
+  + (D.lo ? " · dial " + (D.lo / 1000).toFixed(2) + " kHz" : "");
+if (D.validated) for (const [k, name] of [["known", "known call"], ["typical", "typical pattern"], ["unusual", "unusual pattern"]]) {
+  const s = el("span", {}, $("legend")); el("i", { style: "background:var(--" + k + ")" }, s); s.append(name);
+}
+
+// ----- waterfall geometry -----
+const wf = $("wf");
+wf.style.width = W + "px"; wf.style.height = H + "px";
+$("inner").style.width = W + "px"; $("inner").style.height = H + "px";
+for (const id of ["axis", "labels"]) $(id).style.height = H + "px";
+const overlay = $("overlay");
+overlay.setAttribute("width", W); overlay.setAttribute("height", H);
+
+// frequency axis
+const span = D.fHigh - D.fLow;
+const step = [50, 100, 200, 250, 500, 1000, 2000, 5000, 10000].find(s => span / s <= 12) || 20000;
+for (let f = Math.ceil((D.lo + D.fLow) / step) * step; f <= D.lo + D.fHigh; f += step)
+  el("div", { style: "top:" + y(f - D.lo) + "px" }, $("axis"), (f / 1000).toFixed(step < 1000 ? 2 : 0));
+
+// time ticks along the top
+for (let t = 0; t <= D.duration; t += 5) {
+  el("line", { x1: x(t), x2: x(t), y1: 0, y2: 6, stroke: "#8593a3" }, overlay);
+  const lab = document.createElementNS(SVG, "text");
+  lab.setAttribute("x", x(t) + 4); lab.setAttribute("y", 12); lab.setAttribute("fill", "#8593a3"); lab.setAttribute("font-size", "11");
+  lab.textContent = t + " s"; overlay.appendChild(lab);
+}
+
+// transmission bars and cursor
+const bars = D.signals.map((s, i) => s.tx.map(t =>
+  el("rect", { x: x(t.start), y: y(s.freq) - 9, width: Math.max(2, x(t.end) - x(t.start)), height: 18,
+               fill: "none", stroke: "#f2b84b", "stroke-opacity": .28, rx: 3 }, overlay)));
+const cursor = el("line", { x1: 0, x2: 0, y1: 0, y2: H, stroke: "#fff", "stroke-opacity": .75 }, overlay);
+
+// ----- station labels, nudged apart where frequencies are close -----
+const labels = [], leaders = $("leaders");
+leaders.setAttribute("width", "100%"); leaders.setAttribute("height", H);
+let last = -1e9;
+D.signals.forEach((s, i) => {
+  const trueY = y(s.freq), ly = Math.min(H - 10, Math.max(10, Math.max(trueY, last + 22)));
+  last = ly;
+  el("circle", { cx: 6, cy: trueY, r: 3, fill: "#8593a3" }, leaders);
+  el("line", { x1: 6, y1: trueY, x2: 24, y2: ly, stroke: "#8593a3" }, leaders);
+  const d = el("div", { class: "label", style: "top:" + ly + "px", title: kHz(s.freq) + " kHz" }, $("labels"));
+  if (s.calls.length) s.calls.forEach((c, n) => {
+    if (n) d.append(" ");
+    el("span", { class: c.status }, d, c.call);
+    if (c.count > 1) el("span", { class: "count" }, d, "×" + c.count);
+    if (c.suggest) el("span", { class: "count", title: "A known callsign one copying error away" }, d, c.suggest + "?");
+  });
+  else el("span", { class: "none" }, d, kHz(s.freq) + " · no callsign");
+  d.onclick = () => select(i, true);
+  labels.push(d);
+});
+
+// ----- decoded text -----
+function paint(text, parent, calls) {
+  text.split(" ").forEach((w, n) => {
+    if (n) parent.append(" ");
+    const c = calls.find(c => c.call === w), v = calls.find(c => c.variants.includes(w));
+    if (c) el("span", { class: "call " + c.status }, parent, w);
+    else if (v) el("span", { class: "variant", title: "counted as " + v.call }, parent, w);
+    else if (KEYWORDS.has(w)) el("span", { class: "kw" }, parent, w);
+    else if (D.validated && CALL.test(w)) el("span", { class: "bad", title: "callsign-shaped, did not pass validation" }, parent, w);
+    else parent.append(w);
+  });
+}
+
+let rows = [];
+function select(i, scrollTo) {
+  selected = i;
+  labels.forEach((l, n) => l.classList.toggle("sel", n === i));
+  bars.forEach((bs, n) => bs.forEach(b => { b.setAttribute("stroke-opacity", n === i ? 1 : .28); b.setAttribute("stroke-width", n === i ? 2 : 1); }));
+  const s = D.signals[i], box = $("detail");
+  box.textContent = ""; rows = [];
+  el("h2", {}, box, kHz(s.freq) + " kHz");
+  el("div", { class: "sub" }, box, s.wpm + " WPM · " + s.snr.toFixed(1) + " dB · " + s.tx.length + " transmission" + (s.tx.length === 1 ? "" : "s")
+     + (D.lo ? " · audio pitch " + Math.round(s.freq) + " Hz" : ""));
+  const tb = el("table", {}, box);
+  s.tx.forEach(t => {
+    const tr = el("tr", { class: "tx", title: "Play from here" }, tb);
+    el("td", { class: "num" }, tr, t.start.toFixed(1) + " s");
+    el("td", { class: "num" }, tr, t.wpm + " WPM");
+    el("td", { class: "num" }, tr, t.snr.toFixed(0) + " dB");
+    paint(t.text, el("td", { class: "txt" }, tr), s.calls);
+    tr.onclick = () => seek(t.start);
+    rows.push([tr, t]);
+  });
+  if (scrollTo && s.tx.length) reveal(s.tx[0].start);
+  tick();
+}
+
+// ----- playback -----
+function reveal(t) {
+  const sc = $("scroll"), px = x(t);
+  if (px < sc.scrollLeft + 40 || px > sc.scrollLeft + sc.clientWidth - 40) sc.scrollLeft = Math.max(0, px - sc.clientWidth * .25);
+}
+function seek(t) { audio.currentTime = Math.max(0, t - 0.15); reveal(t); tick(); }
+function tick() {
+  const t = audio.currentTime || 0;
+  cursor.setAttribute("x1", x(t)); cursor.setAttribute("x2", x(t));
+  $("clock").textContent = t.toFixed(1) + " s";
+  rows.forEach(([tr, tx]) => tr.classList.toggle("now", t >= tx.start - 0.2 && t <= tx.end + 0.2));
+  if (!audio.paused) { reveal(t); requestAnimationFrame(tick); }
+}
+const playBtn = $("play");
+if (!audio.getAttribute("src")) { playBtn.disabled = true; playBtn.title = "Recording too large to embed"; }
+playBtn.onclick = () => audio.paused ? audio.play() : audio.pause();
+audio.onplay = () => { playBtn.textContent = "Pause"; tick(); };
+audio.onpause = audio.onended = () => { playBtn.textContent = "Play"; };
+audio.onseeked = tick;
+document.addEventListener("keydown", e => { if (e.code === "Space" && !playBtn.disabled) { e.preventDefault(); playBtn.onclick(); } });
+
+// click on the waterfall: jump there and pick the nearest signal
+$("scroll").addEventListener("click", e => {
+  const r = $("inner").getBoundingClientRect();
+  const t = (e.clientX - r.left) / D.fps, f = D.fHigh - (e.clientY - r.top) / H * (D.fHigh - D.fLow);
+  let best = -1, dist = 60;
+  D.signals.forEach((s, i) => { const d = Math.abs(s.freq - f); if (d < dist) { dist = d; best = i; } });
+  if (best >= 0 && best !== selected) select(best, false);
+  if (!playBtn.disabled) { audio.currentTime = Math.min(D.duration, Math.max(0, t)); tick(); }
+});
+
+// start with the strongest signal that has a callsign, else the strongest
+if (D.signals.length) {
+  const order = D.signals.map((s, i) => i).sort((a, b) => D.signals[b].snr - D.signals[a].snr);
+  select(order.find(i => D.signals[i].calls.length) ?? order[0], true);
+} else {
+  el("p", { class: "hint" }, $("detail"), "No CW signals were found in this recording.");
+}
+</script>
+</body>
+</html>

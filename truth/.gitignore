@@ -1,0 +1,6 @@
+# Transcripts hold text that belongs to the ARRL: bulletins, and QST prose
+# sent as code practice. None of it is kept here. tools/bulletins.py
+# rebuilds the bulletin transcripts from bulletins.json and the ARRL's
+# pages; tools/w1aw.py fetches the practice files.
+*.txt
+drafts/

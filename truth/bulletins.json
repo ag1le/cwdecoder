@@ -1,0 +1,1101 @@
+{
+ "sources": {
+  "arld025": {
+   "page": "w1awbulletinsdxissue?issue=2026-06-24&code=ARLD025",
+   "sha256": "9cc630c28704124d",
+   "words": 366
+  },
+  "arlp025": {
+   "page": "w1awbulletinspropagationissue?issue=2026-06-19&code=ARLP025",
+   "sha256": "3a564ac3421a8204",
+   "words": 641
+  },
+  "arlp035": {
+   "page": "w1awbulletinspropagationissue?issue=2026-06-26&code=ARLP025",
+   "sha256": "867973b072cb5540",
+   "words": 593
+  },
+  "arlp052": {
+   "page": "w1awbulletinspropagationissue?issue=2026-12-18&code=ARLP052",
+   "sha256": "20fc09ffa5ab2341",
+   "words": 510
+  }
+ },
+ "transcripts": {
+  "w1aw_0622T2058_listener2_arlp025": {
+   "notes": [
+    "recording: 20260622T205809Z_7047500_listener2_carmel_ny_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 2",
+    "to: 1196",
+    "receiver: listener2_carmel_ny",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the middle of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "18d34bd7a601405e",
+   "source": "arlp025",
+   "text": [
+    [
+     83,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     420
+    ]
+   ]
+  },
+  "w1aw_0622T2118_listener2_arlp025": {
+   "notes": [
+    "recording: 20260622T211824Z_7047500_listener2_carmel_ny_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 3",
+    "to: 538",
+    "receiver: listener2_carmel_ny",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the end of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "e89dac97a280b0b9",
+   "source": "arlp025",
+   "text": [
+    [
+     430,
+     556
+    ],
+    "<AS> QST DE W1AW",
+    [
+     556,
+     557
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     588,
+     590
+    ],
+    "BULLETIN",
+    [
+     608,
+     611
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP025 + GL DE W1AW"
+   ]
+  },
+  "w1aw_0622T2358_listener2_arlp025": {
+   "notes": [
+    "recording: 20260622T235809Z_7047500_listener2_carmel_ny_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 24",
+    "to: 1555",
+    "receiver: listener2_carmel_ny",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the beginning of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "959b27d7581b4421",
+   "source": "arlp025",
+   "text": [
+    [
+     48,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     487
+    ]
+   ]
+  },
+  "w1aw_0623T0259_n1nte_arlp025": {
+   "notes": [
+    "recording: 20260623T025939Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 4",
+    "to: 1663",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the end of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "5f702e49295b55be",
+   "source": "arlp025",
+   "text": [
+    [
+     107,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     556
+    ],
+    "<AS> QST DE W1AW",
+    [
+     556,
+     557
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     588,
+     590
+    ],
+    "BULLETIN",
+    [
+     608,
+     611
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP025 + GL DE W1AW"
+   ]
+  },
+  "w1aw_0623T2059_n1nte_arlp025": {
+   "notes": [
+    "recording: 20260623T205938Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 4",
+    "to: 1782",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the end of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "89ae7a5eb611cb3a",
+   "source": "arlp025",
+   "text": [
+    [
+     76,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     556
+    ],
+    "<AS> QST DE W1AW",
+    [
+     556,
+     557
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     588,
+     590
+    ],
+    "BULLETIN",
+    [
+     608,
+     611
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP025 + GL DE W1AW"
+   ]
+  },
+  "w1aw_0624T0001_w1njc_arlp025": {
+   "notes": [
+    "recording: 20260624T000110Z_7047500_w1njc_sutton_ma_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 51",
+    "to: 1919",
+    "receiver: w1njc_sutton_ma",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies"
+   ],
+   "sha256": "91dd471ca31990b8",
+   "source": "arlp025",
+   "text": [
+    [
+     48,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     556
+    ],
+    "<AS> QST DE W1AW",
+    [
+     556,
+     557
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     588,
+     590
+    ],
+    "BULLETIN",
+    [
+     608,
+     611
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP025 + GL DE W1AW"
+   ]
+  },
+  "w1aw_0624T0301_w1njc_arlp025": {
+   "notes": [
+    "recording: 20260624T030109Z_7047500_w1njc_sutton_ma_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 7",
+    "to: 1763",
+    "receiver: w1njc_sutton_ma",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the end of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "cd68c6aa69e446cb",
+   "source": "arlp025",
+   "text": [
+    [
+     81,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     556
+    ],
+    "<AS> QST DE W1AW",
+    [
+     556,
+     557
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     588,
+     590
+    ],
+    "BULLETIN",
+    [
+     608,
+     611
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP025 + GL DE W1AW"
+   ]
+  },
+  "w1aw_0624T2058_listener2_arlp025": {
+   "notes": [
+    "recording: 20260624T205810Z_7047500_listener2_carmel_ny_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 239",
+    "to: 1942",
+    "receiver: listener2_carmel_ny",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the beginning of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "aeee0b45aae97f95",
+   "source": "arlp025",
+   "text": [
+    [
+     48,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     544
+    ]
+   ]
+  },
+  "w1aw_0624T2358_listener2_arlp025": {
+   "notes": [
+    "recording: 20260624T235809Z_7047500_listener2_carmel_ny_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 353",
+    "to: 1641",
+    "receiver: listener2_carmel_ny",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the beginning of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "a92ff471e4deace0",
+   "source": "arlp025",
+   "text": [
+    [
+     48,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     414
+    ]
+   ]
+  },
+  "w1aw_0625T0259_n1nte_arlp025": {
+   "notes": [
+    "recording: 20260625T025939Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 560",
+    "to: 1941",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, Propagation Forecast Bulletin 25 (ARLP025), June 19, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 6 copies",
+    "covers: the beginning of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "aba0e448dc36afc0",
+   "source": "arlp025",
+   "text": [
+    [
+     48,
+     206
+    ],
+    "<AS> QST DE W1AW",
+    [
+     206,
+     378
+    ],
+    "<AS> QST DE W1AW",
+    [
+     378,
+     443
+    ]
+   ]
+  },
+  "w1aw_0625T2359_n1nte_arld025": {
+   "notes": [
+    "recording: 20260625T235939Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 164",
+    "to: 1343",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, DX Bulletin 25 (ARLD025), June 24, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 3 copies"
+   ],
+   "sha256": "8396f539a2133f66",
+   "source": "arld025",
+   "text": [
+    [
+     39,
+     73
+    ],
+    "==",
+    [
+     74,
+     106
+    ],
+    "==",
+    [
+     107,
+     130
+    ],
+    "<AS> QST DE W1AW",
+    [
+     130,
+     156
+    ],
+    "<AS> QST DE W1AW",
+    [
+     156,
+     198
+    ],
+    "<AS> QST DE W1AW",
+    [
+     198,
+     307
+    ],
+    "<AS> QST DE W1AW",
+    [
+     307,
+     339
+    ],
+    "=",
+    [
+     339,
+     343
+    ],
+    "PAGE,",
+    [
+     345,
+     353
+    ],
+    "DETAILS +"
+   ]
+  },
+  "w1aw_0626T0259_n1nte_arld025": {
+   "notes": [
+    "recording: 20260626T025954Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 266",
+    "to: 1445",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, DX Bulletin 25 (ARLD025), June 24, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 3 copies"
+   ],
+   "sha256": "8396f539a2133f66",
+   "source": "arld025",
+   "text": [
+    [
+     39,
+     73
+    ],
+    "==",
+    [
+     74,
+     106
+    ],
+    "==",
+    [
+     107,
+     130
+    ],
+    "<AS> QST DE W1AW",
+    [
+     130,
+     156
+    ],
+    "<AS> QST DE W1AW",
+    [
+     156,
+     198
+    ],
+    "<AS> QST DE W1AW",
+    [
+     198,
+     307
+    ],
+    "<AS> QST DE W1AW",
+    [
+     307,
+     339
+    ],
+    "=",
+    [
+     339,
+     343
+    ],
+    "PAGE,",
+    [
+     345,
+     353
+    ],
+    "DETAILS +"
+   ]
+  },
+  "w1aw_0626T2059_n1nte_arld025": {
+   "notes": [
+    "recording: 20260626T205942Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 165",
+    "to: 1344",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, DX Bulletin 25 (ARLD025), June 24, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 3 copies"
+   ],
+   "sha256": "8396f539a2133f66",
+   "source": "arld025",
+   "text": [
+    [
+     39,
+     73
+    ],
+    "==",
+    [
+     74,
+     106
+    ],
+    "==",
+    [
+     107,
+     130
+    ],
+    "<AS> QST DE W1AW",
+    [
+     130,
+     156
+    ],
+    "<AS> QST DE W1AW",
+    [
+     156,
+     198
+    ],
+    "<AS> QST DE W1AW",
+    [
+     198,
+     307
+    ],
+    "<AS> QST DE W1AW",
+    [
+     307,
+     339
+    ],
+    "=",
+    [
+     339,
+     343
+    ],
+    "PAGE,",
+    [
+     345,
+     353
+    ],
+    "DETAILS +"
+   ]
+  },
+  "w1aw_0629T2101_w1njc_arlp035": {
+   "notes": [
+    "recording: 20260629T210109Z_7047500_w1njc_sutton_ma_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 3",
+    "to: 1416",
+    "receiver: w1njc_sutton_ma",
+    "sent: W1AW, Propagation Forecast Bulletin 26, June 26, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 4 copies",
+    "covers: the end of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "86e58471d28e3151",
+   "source": "arlp035",
+   "text": [
+    [
+     139,
+     141
+    ],
+    [
+     142,
+     205
+    ],
+    "<AS> QST DE W1AW",
+    [
+     205,
+     323
+    ],
+    "=",
+    [
+     323,
+     384
+    ],
+    "<AS> QST DE W1AW",
+    [
+     384,
+     509
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     540,
+     542
+    ],
+    "BULLETIN",
+    [
+     560,
+     563
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP026 + GL DE W1AW"
+   ]
+  },
+  "w1aw_0629T2359_n1nte_arlp035": {
+   "notes": [
+    "recording: 20260629T235939Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 263",
+    "to: 1950",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, Propagation Forecast Bulletin 26, June 26, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 4 copies"
+   ],
+   "sha256": "b068d10480a7172c",
+   "source": "arlp035",
+   "text": [
+    [
+     48,
+     130
+    ],
+    [
+     131,
+     141
+    ],
+    [
+     142,
+     205
+    ],
+    "<AS> QST DE W1AW",
+    [
+     205,
+     323
+    ],
+    "=",
+    [
+     323,
+     384
+    ],
+    "<AS> QST DE W1AW",
+    [
+     384,
+     509
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     540,
+     542
+    ],
+    "BULLETIN",
+    [
+     560,
+     563
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN"
+   ]
+  },
+  "w1aw_0630T0259_n1nte_arlp035": {
+   "notes": [
+    "recording: 20260630T025938Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 8",
+    "to: 1505",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, Propagation Forecast Bulletin 26, June 26, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 4 copies",
+    "covers: the end of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "46b9d1e73fe11265",
+   "source": "arlp035",
+   "text": [
+    [
+     116,
+     130
+    ],
+    [
+     131,
+     141
+    ],
+    [
+     142,
+     205
+    ],
+    "<AS> QST DE W1AW",
+    [
+     205,
+     323
+    ],
+    "=",
+    [
+     323,
+     384
+    ],
+    "<AS> QST DE W1AW",
+    [
+     384,
+     509
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     540,
+     542
+    ],
+    "BULLETIN",
+    [
+     560,
+     563
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP026 + GL DE W1AW"
+   ]
+  },
+  "w1aw_0630T2059_n1nte_arlp035": {
+   "notes": [
+    "recording: 20260630T205957Z_7047500_n1nte_ma_ct_border_40m_iq.wav",
+    "freq: 7047.5",
+    "from: 7",
+    "to: 1604",
+    "receiver: n1nte_ma_ct_border",
+    "sent: W1AW, Propagation Forecast Bulletin 26, June 26, 2026, 18 WPM",
+    "text: the published bulletin, corrected to what W1AW keyed by comparing 4 copies",
+    "covers: the end of the bulletin; the recording does not hold the rest"
+   ],
+   "sha256": "c1427f4027039747",
+   "source": "arlp035",
+   "text": [
+    [
+     85,
+     130
+    ],
+    [
+     131,
+     141
+    ],
+    [
+     142,
+     205
+    ],
+    "<AS> QST DE W1AW",
+    [
+     205,
+     323
+    ],
+    "=",
+    [
+     323,
+     384
+    ],
+    "<AS> QST DE W1AW",
+    [
+     384,
+     509
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     540,
+     542
+    ],
+    "BULLETIN",
+    [
+     560,
+     563
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF 2026 PROPAGATION FORECAST BULLETIN ARLP026 + GL DE W1AW"
+   ]
+  },
+  "w1aw_1221T2058_ag1le_arlp052": {
+   "notes": [
+    "recording: w1aw_2026-12-21T20_58_00Z_3580.50_iq.wav",
+    "freq: 3581.50",
+    "from: 3022",
+    "to: 4530",
+    "provisional: not from a published text; read from this transmission and checked against the 2358z one, which is the same bulletin sent again",
+    "3028.1 s",
+    "3091.5 s",
+    "4519.4 s"
+   ],
+   "sha256": "58752fe7011179fe",
+   "source": "arlp052",
+   "text": [
+    "QST QST",
+    [
+     13,
+     16
+    ],
+    "W1AW W1AW QST QST QST DE W1AW W1AW W1AW QST QST QST DE W1AW W1AW W1AW PFB CW52 FOLLOWS PFB CW52 FOLLOWS QST DE W1AW HR PFB CW52",
+    [
+     23,
+     25
+    ],
+    "HQ",
+    [
+     27,
+     32
+    ],
+    [
+     33,
+     37
+    ],
+    [
+     48,
+     76
+    ],
+    [
+     77,
+     89
+    ],
+    "SWPC .",
+    [
+     91,
+     100
+    ],
+    [
+     101,
+     112
+    ],
+    [
+     113,
+     197
+    ],
+    "<AS> QST DE W1AW",
+    [
+     197,
+     210
+    ],
+    [
+     211,
+     320
+    ],
+    [
+     321,
+     332
+    ],
+    [
+     333,
+     382
+    ],
+    "<AS> QST DE W1AW",
+    [
+     382,
+     396
+    ],
+    [
+     397,
+     400
+    ],
+    "PERCENT",
+    [
+     400,
+     412
+    ],
+    [
+     413,
+     416
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     448,
+     450
+    ],
+    "BULLETIN",
+    [
+     468,
+     471
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF",
+    [
+     493,
+     494
+    ],
+    "PROPAGATION FORECAST BULLETIN ARLP052 GL DE W1AW"
+   ]
+  },
+  "w1aw_1221T2358_ag1le_arlp052": {
+   "notes": [
+    "recording: w1aw_2026-12-21T23_58_01Z_3580.50_iq.wav",
+    "freq: 3581.50",
+    "from: 3742",
+    "to: 5262",
+    "provisional: not from a published text; read from the 2058z transmission and checked against this one, which is the same bulletin sent again"
+   ],
+   "sha256": "58752fe7011179fe",
+   "source": "arlp052",
+   "text": [
+    "QST QST",
+    [
+     13,
+     16
+    ],
+    "W1AW W1AW QST QST QST DE W1AW W1AW W1AW QST QST QST DE W1AW W1AW W1AW PFB CW52 FOLLOWS PFB CW52 FOLLOWS QST DE W1AW HR PFB CW52",
+    [
+     23,
+     25
+    ],
+    "HQ",
+    [
+     27,
+     32
+    ],
+    [
+     33,
+     37
+    ],
+    [
+     48,
+     76
+    ],
+    [
+     77,
+     89
+    ],
+    "SWPC .",
+    [
+     91,
+     100
+    ],
+    [
+     101,
+     112
+    ],
+    [
+     113,
+     197
+    ],
+    "<AS> QST DE W1AW",
+    [
+     197,
+     210
+    ],
+    [
+     211,
+     320
+    ],
+    [
+     321,
+     332
+    ],
+    [
+     333,
+     382
+    ],
+    "<AS> QST DE W1AW",
+    [
+     382,
+     396
+    ],
+    [
+     397,
+     400
+    ],
+    "PERCENT",
+    [
+     400,
+     412
+    ],
+    [
+     413,
+     416
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     448,
+     450
+    ],
+    "BULLETIN",
+    [
+     468,
+     471
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF",
+    [
+     493,
+     494
+    ],
+    "PROPAGATION FORECAST BULLETIN ARLP052 GL DE W1AW"
+   ]
+  },
+  "w1aw_1222T0258_ag1le_arlp052": {
+   "notes": [
+    "recording: w1aw_2026-12-22T02_58_00Z_3580.50_iq.wav",
+    "freq: 3581.50",
+    "from: 4134",
+    "to: 5655",
+    "provisional: not from a published text; read from the 2058z transmission and checked against the 2358z one. In this copy a drifting interferer crosses the frequency during the opening calls (until about 4290 s)"
+   ],
+   "sha256": "58752fe7011179fe",
+   "source": "arlp052",
+   "text": [
+    "QST QST",
+    [
+     13,
+     16
+    ],
+    "W1AW W1AW QST QST QST DE W1AW W1AW W1AW QST QST QST DE W1AW W1AW W1AW PFB CW52 FOLLOWS PFB CW52 FOLLOWS QST DE W1AW HR PFB CW52",
+    [
+     23,
+     25
+    ],
+    "HQ",
+    [
+     27,
+     32
+    ],
+    [
+     33,
+     37
+    ],
+    [
+     48,
+     76
+    ],
+    [
+     77,
+     89
+    ],
+    "SWPC .",
+    [
+     91,
+     100
+    ],
+    [
+     101,
+     112
+    ],
+    [
+     113,
+     197
+    ],
+    "<AS> QST DE W1AW",
+    [
+     197,
+     210
+    ],
+    [
+     211,
+     320
+    ],
+    [
+     321,
+     332
+    ],
+    [
+     333,
+     382
+    ],
+    "<AS> QST DE W1AW",
+    [
+     382,
+     396
+    ],
+    [
+     397,
+     400
+    ],
+    "PERCENT",
+    [
+     400,
+     412
+    ],
+    [
+     413,
+     416
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     448,
+     450
+    ],
+    "BULLETIN",
+    [
+     468,
+     471
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF",
+    [
+     493,
+     494
+    ],
+    "PROPAGATION FORECAST BULLETIN ARLP052 GL DE W1AW"
+   ]
+  }
+ }
+}

@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CW character reflex</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --dim: #6b6a65; --line: #d9d7cf;
+    --good: #1f7a45; --bad: #b3361f; --accent: #1f4f8a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151614; --panel: #1f201d; --ink: #ecebe6; --dim: #9b9a93; --line: #383934;
+      --good: #5fc98a; --bad: #f0806a; --accent: #8db8ee;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 620px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: var(--dim); margin: 0 0 20px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  label { display: block; font-size: 13px; color: var(--dim); }
+  select, input[type=range] { width: 100%; margin-top: 4px; }
+  select {
+    font: inherit; padding: 6px 8px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); padding: 8px 14px;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  button.link { border: 0; background: none; color: var(--dim); padding: 4px 0; text-decoration: underline; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+  .status { display: flex; justify-content: space-between; color: var(--dim); font-size: 14px; margin-bottom: 8px; }
+  #stage {
+    height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+  }
+  #big { font-size: 110px; font-weight: 700; line-height: 1; min-height: 110px; font-variant-numeric: tabular-nums; }
+  #note { color: var(--dim); font-size: 14px; min-height: 21px; margin-top: 8px; }
+  #big.good { color: var(--good); }
+  #big.bad { color: var(--bad); }
+  #keys { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+  #keys button { min-width: 48px; min-height: 48px; font-size: 20px; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-size: 13px; color: var(--dim); font-weight: 500; }
+  .figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0; }
+  .figures div { text-align: center; }
+  .figures b { display: block; font-size: 28px; }
+  .figures span { font-size: 13px; color: var(--dim); }
+  .hidden { display: none; }
+  h2 { font-size: 16px; margin: 20px 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>CW character reflex</h1>
+  <p class="lead">Hear one character, press its key. No dots and dashes to look at: only the sound.</p>
+
+  <section id="setup" class="panel">
+    <div class="settings">
+      <label>Character speed
+        <select id="wpm">
+          <option>15</option><option>18</option><option selected>20</option>
+          <option>25</option><option>30</option><option>35</option>
+        </select>
+      </label>
+      <label>Tone
+        <select id="tone">
+          <option>500</option><option selected>600</option><option>700</option><option>800</option>
+        </select>
+      </label>
+      <label>Session
+        <select id="minutes">
+          <option value="2">2 minutes</option><option value="5" selected>5 minutes</option>
+          <option value="10">10 minutes</option>
+        </select>
+      </label>
+      <label>Volume
+        <input id="volume" type="range" min="0" max="1" step="0.05" value="0.5">
+      </label>
+    </div>
+    <div class="row">
+      <button id="start" class="primary">Start</button>
+      <span id="progress" style="color: var(--dim)"></span>
+    </div>
+    <div class="row" style="margin-top: 4px">
+      <button id="reset" class="link">Start over from two characters</button>
+    </div>
+  </section>
+
+  <section id="session" class="hidden">
+    <div class="status"><span id="count"></span><span id="clock"></span></div>
+    <div id="stage"><div id="big"></div><div id="note"></div></div>
+    <div id="keys"></div>
+    <div class="row"><button id="stop">End session</button><span style="color: var(--dim); font-size: 14px">or press Esc</span></div>
+  </section>
+
+  <section id="summary" class="panel hidden" style="margin-top: 16px">
+    <h2 style="margin-top: 0">Session</h2>
+    <div class="figures">
+      <div><b id="s-trials"></b><span>characters</span></div>
+      <div><b id="s-acc"></b><span>correct</span></div>
+      <div><b id="s-rt"></b><span>median response</span></div>
+    </div>
+    <p id="s-weak"></p>
+    <p id="s-pairs"></p>
+    <h2>All characters so far</h2>
+    <table id="s-table"></table>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+const MORSE = {
+  A: ".-", B: "-...", C: "-.-.", D: "-..", E: ".", F: "..-.", G: "--.", H: "....", I: "..", J: ".---",
+  K: "-.-", L: ".-..", M: "--", N: "-.", O: "---", P: ".--.", Q: "--.-", R: ".-.", S: "...", T: "-",
+  U: "..-", V: "...-", W: ".--", X: "-..-", Y: "-.--", Z: "--..",
+  0: "-----", 1: ".----", 2: "..---", 3: "...--", 4: "....-", 5: ".....", 6: "-....", 7: "--...",
+  8: "---..", 9: "----.", ".": ".-.-.-", ",": "--..--", "?": "..--..", "/": "-..-.", "=": "-...-",
+};
+// The order of the Koch method as most trainers teach it: unlike sounds first.
+const ORDER = "KMURESNAPTLWI.JZ=FOY,VG5/Q92H38B?47C1D60X".split("");
+
+const START_WITH = 2;       // characters in play at the very beginning
+const TIMEOUT_MS = 3000;    // no answer by then is a miss
+const EDGE_S = 0.005;       // rise and fall of each element, against key clicks
+const SMOOTH = 0.2;         // weight of the newest trial in a character's running figures
+const WINDOW = 25;          // trials since the last new character that decide the next one
+const PASS = 0.9;           // share of them that must be right
+const MIN_SEEN = 5;         // and each character heard at least this often
+const SLOW_MS = 1600;       // a response this slow counts as fully weak, however correct
+const QUICK_MS = 400;       // and this quick as fully learned
+
+const KEY = "cw-reflex-v1";
+const $ = id => document.getElementById(id);
+
+// ---- what is kept between sessions (in this browser only) ----
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.level >= START_WITH && s.stats) return s;
+  } catch (e) { /* storage unavailable or damaged: start fresh */ }
+  return { level: START_WITH, stats: {}, pairs: {}, introduced: [] };
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* carry on without it */ }
+}
+let state = load();
+
+function stat(c) {
+  return state.stats[c] || (state.stats[c] = { n: 0, right: 0, acc: 0.5, rt: SLOW_MS });
+}
+function active() { return ORDER.slice(0, state.level); }
+
+// 0 for a character answered right and at once, 2 for one missed and slow.
+function weakness(c) {
+  const s = stat(c);
+  const slow = Math.min(1, Math.max(0, (s.rt - QUICK_MS) / (SLOW_MS - QUICK_MS)));
+  return (1 - s.acc) + slow;
+}
+
+// ---- sound ----
+
+let ctx = null, osc = null, gain = null, master = null;
+
+function audio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    osc = ctx.createOscillator();
+    gain = ctx.createGain();
+    master = ctx.createGain();
+    gain.gain.value = 0;
+    osc.connect(gain).connect(master).connect(ctx.destination);
+    osc.start();
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  osc.frequency.value = +$("tone").value;
+  master.gain.value = +$("volume").value * 0.6;
+  return ctx;
+}
+
+// Keys the character and returns the time, on the page's clock, at which its sound ends.
+function play(c, delay = 0.05) {
+  const a = audio();
+  const dot = 1.2 / +$("wpm").value;
+  let t = a.currentTime + delay;
+  const g = gain.gain;
+  g.cancelScheduledValues(a.currentTime);
+  g.setValueAtTime(0, a.currentTime);
+  for (const e of MORSE[c]) {
+    const len = e === "." ? dot : 3 * dot;
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(1, t + EDGE_S);
+    g.setValueAtTime(1, t + len - EDGE_S);
+    g.linearRampToValueAtTime(0, t + len);
+    t += len + dot;
+  }
+  const end = t - dot;
+  return performance.now() + (end - a.currentTime) * 1000;
+}
+
+// ---- one session ----
+
+let run = null;     // the session in progress
+let timers = [];
+
+function later(ms, f) {
+  const mine = run;
+  timers.push(setTimeout(() => { if (run === mine && run) f(); }, ms));
+}
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+function show(text, cls, note) {
+  $("big").textContent = text;
+  $("big").className = cls || "";
+  $("note").textContent = note || "";
+}
+
+function drawKeys() {
+  const box = $("keys");
+  box.textContent = "";
+  for (const c of active()) {
+    const b = document.createElement("button");
+    b.textContent = c;
+    b.addEventListener("click", () => answer(c));
+    box.appendChild(b);
+  }
+  $("count").textContent = state.level + " characters";
+}
+
+function start() {
+  audio();
+  run = {
+    ends: performance.now() + +$("minutes").value * 60000,
+    trials: [], recent: [], last: [], boost: {}, phase: "idle", target: null, soundEnd: 0,
+  };
+  $("setup").classList.add("hidden");
+  $("summary").classList.add("hidden");
+  $("session").classList.remove("hidden");
+  drawKeys();
+  tick();
+  next();
+}
+
+function tick() {
+  if (!run) return;
+  const left = Math.max(0, run.ends - performance.now());
+  const s = Math.ceil(left / 1000);
+  $("clock").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  const mine = run;
+  setTimeout(() => { if (run === mine) tick(); }, 250);
+}
+
+// A character nobody has been shown yet is played three times with its letter on screen.
+function introduce(c, then) {
+  run.phase = "intro";
+  show(c, "", "New character: listen");
+  const dot = 1.2 / +$("wpm").value;
+  const each = (MORSE[c].length * 4 * dot + 0.7) * 1000;
+  for (let i = 0; i < 3; i++) later(400 + i * each, () => play(c));
+  later(400 + 3 * each, () => {
+    state.introduced.push(c);
+    save();
+    then();
+  });
+}
+
+function pick() {
+  const chars = active();
+  const weights = chars.map(c => {
+    let w = 0.3 + 2 * weakness(c) + (run.boost[c] || 0);
+    if (stat(c).n < MIN_SEEN) w += 1.5;                       // a new character is heard often at first
+    const n = run.last.length;
+    if (n && run.last[n - 1] === c) w *= 0.4;                 // seldom twice running,
+    if (n > 1 && run.last[n - 1] === c && run.last[n - 2] === c) w = 0;   // never three times
+    return w;
+  });
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < chars.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return chars[i];
+  }
+  return chars[chars.length - 1];
+}
+
+function next() {
+  if (!run) return;
+  if (performance.now() >= run.ends) return finish();
+  const fresh = active().find(c => !state.introduced.includes(c));
+  if (fresh) return introduce(fresh, next);
+
+  run.phase = "wait";
+  show("", "", "");
+  later(500 + Math.random() * 500, () => {
+    const c = pick();
+    run.target = c;
+    run.last.push(c);
+    for (const k in run.boost) run.boost[k] *= 0.7;
+    run.soundEnd = play(c);
+    run.phase = "listen";
+    later(run.soundEnd - performance.now() + TIMEOUT_MS, () => {
+      if (run.phase === "listen") settle(null);
+    });
+  });
+}
+
+function answer(key) {
+  if (!run || run.phase !== "listen" || !(key in MORSE)) return;
+  settle(key);
+}
+
+function settle(key) {
+  const c = run.target;
+  const ok = key === c;
+  const rt = key === null ? TIMEOUT_MS : Math.max(0, performance.now() - run.soundEnd);
+  run.phase = "feedback";
+  clearTimers();
+
+  const s = stat(c);
+  s.n++;
+  if (ok) s.right++;
+  s.acc += SMOOTH * ((ok ? 1 : 0) - s.acc);
+  s.rt += SMOOTH * ((ok ? rt : SLOW_MS) - s.rt);
+  run.trials.push({ c, key, ok, rt });
+  run.recent.push(ok);
+
+  if (ok) {
+    show(c, "good", Math.round(rt) + " ms");
+    promote();
+    save();
+    later(350, next);
+    return;
+  }
+  // A miss: the right letter with its sound again, and both of a confused pair come round sooner.
+  run.boost[c] = (run.boost[c] || 0) + 1.5;
+  if (key && active().includes(key)) {
+    run.boost[key] = (run.boost[key] || 0) + 1;
+    const pair = c + key;
+    state.pairs[pair] = (state.pairs[pair] || 0) + 1;
+  }
+  save();
+  show(c, "bad", key === null ? "too slow" : "you pressed " + key);
+  const end = play(c, 0.35);
+  later(end - performance.now() + 700, next);
+}
+
+function promote() {
+  if (state.level >= ORDER.length || run.recent.length < WINDOW) return;
+  const share = run.recent.slice(-WINDOW).filter(Boolean).length / WINDOW;
+  if (share < PASS || active().some(c => stat(c).n < MIN_SEEN)) return;
+  state.level++;
+  run.recent = [];
+  drawKeys();
+}
+
+function finish() {
+  const done = run;
+  run = null;
+  clearTimers();
+  if (gain) {
+    gain.gain.cancelScheduledValues(ctx.currentTime);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+  }
+  $("session").classList.add("hidden");
+  $("summary").classList.remove("hidden");
+  $("setup").classList.remove("hidden");
+  $("start").textContent = "Another session";
+
+  const t = done.trials;
+  const right = t.filter(x => x.ok);
+  const times = right.map(x => x.rt).sort((a, b) => a - b);
+  $("s-trials").textContent = t.length;
+  $("s-acc").textContent = t.length ? Math.round(100 * right.length / t.length) + "%" : "–";
+  $("s-rt").textContent = times.length ? Math.round(times[times.length >> 1]) + " ms" : "–";
+
+  const heard = active().filter(c => stat(c).n >= MIN_SEEN);
+  const weak = heard.filter(c => weakness(c) > 0.5).sort((a, b) => weakness(b) - weakness(a)).slice(0, 3);
+  $("s-weak").textContent = weak.length
+    ? "Weakest now: " + weak.join("  ") + ". The next session plays these more often."
+    : (t.length ? "No weak characters among the " + state.level + " in play." : "");
+
+  const mixed = {};
+  for (const x of t) if (!x.ok && x.key) mixed[x.c + x.key] = (mixed[x.c + x.key] || 0) + 1;
+  const worst = Object.entries(mixed).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  $("s-pairs").textContent = worst.length
+    ? "Mixed up this session: " + worst.map(([p, n]) => p[0] + " heard as " + p[1] + " (" + n + ")").join(", ") + "."
+    : "";
+
+  const table = $("s-table");
+  table.textContent = "";
+  const head = table.insertRow();
+  for (const h of ["Character", "Heard", "Correct", "Response"]) {
+    const th = document.createElement("th");
+    th.textContent = h;
+    head.appendChild(th);
+  }
+  for (const c of active()) {
+    const s = stat(c);
+    const row = table.insertRow();
+    const cells = [c, s.n, s.n ? Math.round(100 * s.right / s.n) + "%" : "–", s.n ? Math.round(s.rt) + " ms" : "–"];
+    for (const v of cells) row.insertCell().textContent = v;
+  }
+  describe();
+}
+
+function describe() {
+  $("progress").textContent = state.level + " of " + ORDER.length + " characters in play: " + active().join(" ");
+}
+
+// ---- controls ----
+
+$("start").addEventListener("click", start);
+$("stop").addEventListener("click", () => run && finish());
+$("reset").addEventListener("click", () => {
+  if (!confirm("Forget all progress and start again with two characters?")) return;
+  try { localStorage.removeItem(KEY); } catch (e) { /* nothing stored */ }
+  state = load();
+  describe();
+});
+$("volume").addEventListener("input", () => { if (master) master.gain.value = +$("volume").value * 0.6; });
+
+document.addEventListener("keydown", e => {
+  if (!run || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (e.key === "Escape") return finish();
+  if (e.key.length === 1) {
+    const k = e.key.toUpperCase();
+    if (k in MORSE) { e.preventDefault(); answer(k); }
+  }
+});
+
+describe();
+</script>
+</body>
+</html>

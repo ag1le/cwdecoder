@@ -7,6 +7,9 @@ traffic in a browser, either from a recording or live from a KiwiSDR.
 The decoder was written from scratch and is tested against synthetic
 signals and against off-air recordings of text that is known.
 
+A two-minute video shows it running live on 40 m and 20 m:
+[cwdecoder: decoding every Morse signal in a band at once](https://youtu.be/4cTkuB8ytZ0).
+
 ## Status
 
 Experimental. It copies clean and moderately weak signals well and is honest

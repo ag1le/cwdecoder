@@ -9,6 +9,9 @@ signals and against off-air recordings of text that is known.
 
 A two-minute video shows it running live on 40 m and 20 m:
 [cwdecoder: decoding every Morse signal in a band at once](https://youtu.be/4cTkuB8ytZ0).
+How it works, how it was tested and what it still gets wrong is written up
+in a blog post:
+[Fourteen years of Morse decoders: what finally worked was measuring](https://ag1le.blogspot.com/2026/12/fourteen-years-of-morse-decoders-what.html).
 
 ## Status
 

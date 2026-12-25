@@ -16,3 +16,9 @@ forms/
 kiwisdr/
 media/
 articles/
+
+# environment for the neural-network experiments (PyTorch)
+.venv-nn/
+
+# data and weights of the neural-network experiments
+nn/runs/

@@ -6,6 +6,7 @@ envelope -> adaptive threshold -> element timing -> Morse text.
 Input is real audio or complex I/Q; every CW signal in the passband is
 decoded in parallel.
 """
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -16,6 +17,7 @@ from scipy.signal import resample_poly
 
 from . import lexicon as _lexicon
 from .lexicon import CALL_RE  # noqa: F401  (also imported from here by other modules)
+from . import elements as _elements
 from .morse import DECODE, UNKNOWN
 
 BIN_HZ = 46.875          # target filter-bank spacing (6000 Hz / 128)
@@ -74,10 +76,21 @@ SLOW_KNOWN = 12          # dots and dashes a piece must have for its speed and s
 SLOW_UNIT = 0.10         # how far their dot lengths may differ (log), and
 SLOW_SNR_DB = 12.0       # their strengths from one to the next, fading included: one sender
 MIN_SNR_DB = -8.0        # transmissions weaker than this (in 2500 Hz) are not reported
+NET_MIN_SNR_DB = -13.0   # ... or than this when the network of elements.py reads the keying
+NET_MACHINE_COST = 0.07  # the network's reading is taken where its marks fit this well: it has learned machine
+                         # sending, and makes worse of a hand key, of noise and of other stations than the thresholds do
+NET_FILLED = 0.3         # a space it finds inside what is one dash long is none if the signal stays this high (of the marks beside it)
+NET_WEAK_COST = 0.06     # ... and tighter still for a signal below MIN_SNR_DB, where much of what it reads is noise
+NET_CLASSIC_GAIN = 1.0    # where the thresholds' reading of some words is this much more plausible, it is taken
+NET_UNIT = 0.05          # the network is run again if its runs put the dot length further off than this (log)
 WEAK_SNR_DB = -5.0       # ... and below this only if they are at least 6 characters long
 MAX_UNKNOWN_FRACTION = 0.2   # share of patterns that are not Morse characters
+OTHER_CARRIER_HZ = (8.0, 35.0)   # a second station on a frequency is looked for this far from the first,
+OTHER_CARRIER_OVER = 8.0         # where a carrier stands this far above the rest of the spectrum for 10 s,
+OTHER_CARRIER_BLOCKS = 2         # that often, to within 4 Hz
 SAME_SIGNAL_HZ = 45.0    # detections closer than this are one signal
 JUNK_ET_FRACTION = 0.6   # signals that decode to more E/T than this are dropped
+JUNK_DOTS = (0.8, 10)    # ... or, from this many characters, to more letters made of dots alone than this
 MAX_FIT_COST = 0.22      # timing-fit error above which a transmission is discarded
 
 SOFT_SIGMA = (0.06, 0.10)   # least spread assumed in an operator's marks and spaces (log seconds)
@@ -85,6 +98,13 @@ SOFT_MAX_COST = 2.0      # elements further than this from a boundary (in spread
 SOFT_ITEMS = 6           # doubtful elements considered per group of words ...
 SOFT_FLIPS = 2           # ... and how many of them may be read the other way at once
 SOFT_MIN_GAIN = 0.5      # a different reading must be this much more plausible
+WORDS_REACH = (6.0, 3.0) # spaces within this many spreads below and above the word boundary may be read either way by what the words are
+WORDS_FLIP = (0.5, 0.3)  # what a reading must gain for each space it reads against the timing: at least, and per spread
+WORDS_LONG = (1.2, 0.1)  # letter spaces run long where this share of them is this many times the usual one or more
+WORDS_OVER = 0.7         # elsewhere a space read as a word space is this many spreads longer than the usual letter space
+WORDS_LETTERS = 8        # letter spaces needed to know what is usual
+WORDS_PIECE = (3.0, 1.5) # ... and for each piece it cuts off that is no word: a single letter, and a longer piece
+WORDS_LONGEST = 40       # characters in a word, at most
 HINT_UNIT = 0.14         # a remembered speed applies within this (log ratio) of the measured one
 HINT_COST = 0.10         # ... and is taken without trying other speeds if the timing fits this well
 BORROW_BELOW = 20        # transmissions with fewer marks borrow their spacing from a longer one
@@ -281,6 +301,50 @@ def baseband(x, fs, f0):
         y = y * np.exp(-2j * np.pi * df * np.arange(len(y)) / fs_y)
         f0 += df
     return y, fs_y, f0
+
+
+def other_carrier(y, fs_y):
+    """Offset (Hz) of a second station in the baseband of a signal, or None.
+
+    The two sides of a contact are seldom on exactly the same frequency.
+    Tens of hertz apart they are one signal to the filter bank, the
+    stronger one sets the carrier, and the other falls outside the narrow
+    filter its keying is read with. It shows where the first is silent:
+    the carrier of each 10 s is found on its own, and those that agree
+    with each other and not with the first are the second station.
+    """
+    seg = int(fs_y)
+    if len(y) < 4 * seg:
+        return None
+    nfft = 1 << int(np.ceil(np.log2(2 * fs_y)))
+    frames = np.lib.stride_tricks.sliding_window_view(y, seg)[::seg // 2]
+    f = np.fft.fftfreq(nfft, 1 / fs_y)
+    ok = np.abs(f) <= OTHER_CARRIER_HZ[1]
+    f = f[ok]
+    per = int(2 * DETECT_BLOCK_S)                       # frames in 10 s
+    found = []
+    for i in range(0, len(frames), per):
+        S = (np.abs(np.fft.fft(frames[i:i + per] * np.hanning(seg), nfft, axis=1)[:, ok]) ** 2).mean(axis=0)
+        k = int(np.argmax(S))
+        if abs(f[k]) >= OTHER_CARRIER_HZ[0] and S[k] > OTHER_CARRIER_OVER * np.median(S):
+            found.append(float(f[k]))
+    if not found:
+        return None
+    found = np.array(found)
+    centre = max(found, key=lambda c: (np.abs(found - c) <= 4.0).sum())
+    group = found[np.abs(found - centre) <= 4.0]
+    return float(np.median(group)) if len(group) >= OTHER_CARRIER_BLOCKS else None
+
+
+def _one_at_a_time(txs):
+    """Transmissions in order of time, and of those that overlap only one: the stronger, since a
+    transmission is strongest read at its own carrier, or if they are alike the fuller, better fitting one."""
+    worth = lambda t: len(t.text.replace(" ", "")) * max(0.05, 1 - t.cost / MAX_FIT_COST)
+    kept = []
+    for t in sorted(txs, key=lambda t: (round(t.snr_db / 3.0), worth(t)), reverse=True):
+        if all(min(t.end, k.end) - max(t.start, k.start) <= 0.25 * min(t.end - t.start, k.end - k.start) for k in kept):
+            kept.append(t)
+    return sorted(kept, key=lambda t: t.start)
 
 
 def gap_noise(y, fs_y):
@@ -713,6 +777,94 @@ def _soften(lens, vals, cls, timing, element_gap, lex, heard):
             cls[a:b] = best
 
 
+_WORDS_ALONE = frozenset("AIUKR=?")      # what stands alone in ordinary traffic
+
+
+def _words(lens, vals, cls, timing, element_gap, lex, heard):
+    """Put the word spaces where the words are. Changes `cls`.
+
+    Many operators leave little more between words than between letters,
+    and the two kinds of space overlap: no boundary separates them, and
+    HOPE U HAVE comes out as HOPEU HAVE. What was sent settles it. Every
+    space near the boundary may be read either way, at a price that grows
+    with its distance from the boundary, and of all the ways to divide the
+    characters into words the one that reads best after paying is taken.
+    Spaces far from the boundary stay as they are, so clean sending is not
+    touched. A cut that leaves a piece which is no word costs extra.
+    """
+    chars, between, sym, gaps = [], [], "", []
+    for i, (l, v, c) in enumerate(zip(lens, vals, cls)):
+        if v:
+            sym += "-" if c else "."
+        elif not sym:
+            continue
+        elif c:
+            chars.append(_character(sym, gaps, element_gap))
+            between.append(i)
+            sym, gaps = "", []
+        else:
+            gaps.append(l)
+    if sym:
+        chars.append(_character(sym, gaps[:len(sym) - 1], element_gap))
+    else:
+        between = between[:-1]                       # the space after the last character separates nothing
+    n = len(chars)
+    if n < 2 or len(between) != n - 1:
+        return
+    between = np.array(between)
+    inner = np.log(np.maximum(lens[~vals & (cls == 0)], 1e-6))
+    sig = max(SOFT_SIGMA[1], 1.25 * float(np.abs(inner - np.median(inner)).mean()) if len(inner) else 0)
+    away = np.abs(np.log(np.maximum(lens[between], 1e-6) / timing.word_gap)) / sig
+    is_word = cls[between] == 2
+    flip = np.where(away < np.where(is_word, WORDS_REACH[1], WORDS_REACH[0]), WORDS_FLIP[0] + WORDS_FLIP[1] * away, 1e6)
+    # Machine sending and a careful fist keep their letter spaces alike, and there a
+    # letter space of ordinary length is not a word space. Only an operator whose
+    # letter spaces often run long may have sent a word space with any of them.
+    letters, every = np.log(np.maximum(lens[between[~is_word]], 1e-6)), np.log(np.maximum(lens[between], 1e-6))
+    if len(letters) < WORDS_LETTERS:
+        flip[~is_word] = 1e6
+    else:
+        mid = float(np.median(letters))
+        if np.mean(letters > mid + np.log(WORDS_LONG[0])) < WORDS_LONG[1]:
+            wide = max(SOFT_SIGMA[0], 1.48 * float(np.median(np.abs(letters - mid))))
+            flip[~is_word & (every < mid + WORDS_OVER * wide)] = 1e6
+    if not (flip < 1e6).any():
+        return
+    as_letter, as_word = np.where(is_word, flip, 0.0), np.where(is_word, 0.0, flip)
+    worth = {}
+
+    def word(a, b):
+        """What the characters a to b are worth as a word, less the price of a new cut at either end if they are none."""
+        w = "".join(chars[a:b])
+        if w not in worth:
+            worth[w] = lex.worth(w, heard)
+        cut = (a > 0 and as_word[a - 1] > 0) or (b < n and as_word[b - 1] > 0)
+        if not cut or worth[w] > 0 or w in _WORDS_ALONE or w.isdigit() or UNKNOWN in w:
+            return worth[w]
+        return worth[w] - WORDS_PIECE[b - a > 1]
+
+    a = 0
+    for b in [k + 1 for k in np.flatnonzero(is_word)] + [n]:
+        if word(a, b) > 0:                           # a word as it stands is not cut up
+            as_word[a:b - 1] = 1e6
+        a = b
+    inside = np.r_[0.0, np.cumsum(as_letter)]        # price of reading the first k spaces as letter spaces
+    best, came = np.full(n + 1, -np.inf), np.zeros(n + 1, int)
+    best[0] = 0.0
+    for j in range(1, n + 1):
+        end = as_word[j - 1] if j < n else 0.0
+        for i in range(max(0, j - WORDS_LONGEST), j):
+            v = best[i] + word(i, j) - (inside[j - 1] - inside[i]) - end
+            if v > best[j]:
+                best[j], came[j] = v, i
+    j, ends = n, set()
+    while j > 0:
+        j = came[j]
+        ends.add(j - 1)
+    for k in range(n - 1):
+        cls[between[k]] = 2 if k in ends else 1
+
+
 def _mend(lens, vals, timing, element_gap, faint):
     """Give back to dashes what fading took from them. Returns (lens, vals).
 
@@ -802,6 +954,7 @@ def decode_runs(lens, vals, timing, lex=None, heard=frozenset(), with_times=Fals
     cls = _classes(lens, vals, timing)
     if lex is not None:
         _soften(lens, vals, cls, timing, element_gap, lex, heard)
+        _words(lens, vals, cls, timing, element_gap, lex, heard)
     text = _read(lens, vals, cls, element_gap)
     if not with_times:
         return text
@@ -814,7 +967,7 @@ def decode_runs(lens, vals, timing, lex=None, heard=frozenset(), with_times=Fals
     return text, times
 
 
-def decode_track(y, fs_y, band_noise, lex=None, hint=None):
+def decode_track(y, fs_y, band_noise, lex=None, hint=None, elements=None):
     """Decode one baseband signal into a list of Transmission.
 
     band_noise is the noise power in the full baseband at every sample. The signal is cut
@@ -829,10 +982,10 @@ def decode_track(y, fs_y, band_noise, lex=None, hint=None):
     pieces = []                              # [first sample, length, Transmission or None]
     for s, l, v in zip(starts, lens, vals):
         if v:
-            tx = decode_transmission(y[s:s + l], fs_y, band_noise[s:s + l], lex, hint) if l * dt >= 0.3 else None
+            tx = decode_transmission(y[s:s + l], fs_y, band_noise[s:s + l], lex, hint, elements) if l * dt >= 0.3 else None
             pieces.append([s, l, tx])
     out = []
-    for s, l, tx in _join_slow(pieces, 2 * pad, dt, lambda s, l: decode_transmission(y[s:s + l], fs_y, band_noise[s:s + l], lex, hint)):
+    for s, l, tx in _join_slow(pieces, 2 * pad, dt, lambda s, l: decode_transmission(y[s:s + l], fs_y, band_noise[s:s + l], lex, hint, elements)):
         if tx:
             tx.start += s * dt
             tx.end += s * dt
@@ -904,11 +1057,16 @@ def _join_slow(pieces, widened, dt, decode_span):
 
 
 def is_junk(chars):
-    """Isolated dots and dashes (noise, clicks, splatter, other modes) read as E and T."""
-    return sum(c in "ET" for c in chars) > JUNK_ET_FRACTION * len(chars)
+    """Isolated dots and dashes (noise, clicks, splatter, other modes) read as E and T,
+    and long runs of short marks with no dash among them, which read as E, I, S, H and 5
+    at 50 WPM. Plain text has such letters for a third of its characters, and in the
+    bulletins no ten characters in a row have more than eight."""
+    if sum(c in "ET" for c in chars) > JUNK_ET_FRACTION * len(chars):
+        return True
+    return len(chars) >= JUNK_DOTS[1] and sum(c in "EISH5" for c in chars) > JUNK_DOTS[0] * len(chars)
 
 
-def is_readable(text, cost, snr_db, unknown=None):
+def is_readable(text, cost, snr_db, unknown=None, min_snr_db=MIN_SNR_DB):
     """False for a transmission that was probably not copied correctly.
 
     A fading or buried signal still produces dots and dashes, and they still
@@ -922,7 +1080,7 @@ def is_readable(text, cost, snr_db, unknown=None):
     words = text.split()
     if len(chars) < 2 or is_junk(chars):
         return False
-    if cost > MAX_FIT_COST or snr_db < MIN_SNR_DB:
+    if cost > MAX_FIT_COST or snr_db < min_snr_db:
         return False
     if snr_db < WEAK_SNR_DB and len(chars) < 6:
         return False
@@ -936,16 +1094,54 @@ def is_readable(text, cost, snr_db, unknown=None):
 
 
 _GLUE_PREFIXES = ("CQ", "DE", "TU")
+_GLUE_ENDS = ("TU", "BT", "BK", "ES", "73", "CQ")       # what often stands right before a callsign
 _GLUE_WORDS = {"CQ", "DE", "TEST", "SST", "SES", "DX", "POTA", "SOTA", "SKCC", "CWT", "FD"}
 
 
-def split_glued(text, times=None):
+def _sign_off(word, calls=()):
+    """The parts of a word that ends in a sign-off sent as one (WB0GKHDEK4UX), or None.
+
+    DE with a callsign after it to the end of the word is cut off, and so
+    is a callsign in front of it. Several endings can be shaped like a
+    callsign (B0GKH, WB0GKH): one that is in `calls` is taken, or else one
+    that leaves a word such as TU or BT whole in front of it, or else the
+    longest. A callsign from `calls` after DE may have more text behind it.
+    """
+    for i in range(len(word) - 5, 0, -1):
+        if word[i:i + 2] != "DE":
+            continue
+        rest, tail = word[i + 2:], []
+        if not CALL_RE.fullmatch(rest):
+            known = [n for n in range(min(len(rest) - 1, 8), 3, -1) if rest[:n] in calls]
+            if not known:
+                continue
+            rest, tail = rest[:known[0]], [rest[known[0]:]]
+        before = word[:i]
+        ends = [j for j in range(len(before) - 2) if CALL_RE.fullmatch(before[j:])]
+        j = next((j for j in ends if before[j:] in calls),
+                 next((j for j in ends if not j or before[max(0, j - 2):j] in _GLUE_ENDS), ends[0] if ends else len(before)))
+        return [p for p in (before[:j], before[j:]) if p] + ["DE", rest] + tail
+    return None
+
+
+_CALL_AREA_RE = re.compile(r"(.+/\d)([A-Z]{2})")
+_STATES = frozenset("""
+AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA
+RI SC SD TN TX UT VT VA WA WV WI WY DC AB BC MB NB NL NS NT NU ON PE QC SK YT
+""".split())
+
+
+def split_glued(text, times=None, calls=()):
     """Separate procedural words that were sent without a word gap.
 
     Many operators run CQ, DE and the callsign together (CQCQ DEK2P). A
     leading CQ, DE or TU is split off when what follows is another such
-    word or is shaped like a callsign. With `times` (one per word), returns
-    (text, times) with the parts of a split word sharing its time.
+    word or is shaped like a callsign, and so is a sign-off at the end of
+    a word (see _sign_off; `calls` are the callsigns known). A state or
+    province sent straight after a call area is split off too (W1AW/5LA
+    is W1AW/5 in Louisiana). With `times`
+    (one per word), returns (text, times) with the parts of a split word
+    sharing its time.
     """
     out, when = [], []
     for n, word in enumerate(text.split(" ")):
@@ -957,18 +1153,23 @@ def split_glued(text, times=None):
                 break
             out.append(word[:2])
             word = rest
-        out.append(word)
+        for part in _sign_off(word, calls) or [word]:
+            m = _CALL_AREA_RE.fullmatch(part)
+            out += [m[1], m[2]] if m and m[2] in _STATES and CALL_RE.fullmatch(m[1]) else [part]
         if times is not None:
             when += [times[n] if n < len(times) else 0.0] * (len(out) - first)
     return " ".join(out) if times is None else (" ".join(out), when)
 
 
-def decode_transmission(y, fs_y, band_noise, lex=None, hint=None):
+def decode_transmission(y, fs_y, band_noise, lex=None, hint=None, elements=None):
     """Decode one transmission, or return None if it does not read as CW.
 
     `hint` carries what earlier passes learned about this frequency: speeds
     to try first, letter and word spacing for a transmission too short to
-    show its own, and words already copied there.
+    show its own, and words already copied there. With `elements` (see
+    elements.py), a trained network says where the key was down once the
+    speed is known, in place of the thresholds, where what it finds is as
+    regular as machine sending.
     """
     dt = 1.0 / fs_y
 
@@ -1015,15 +1216,107 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None):
     # the low threshold is what holds fading elements together.
     keyed.faint = None
     key, A, n2 = keyed(best[1], KEY_LEVEL_STRONG)
+    net = False
+    if elements is not None:
+        classic = key
+        # The network needs the dot length to a few per cent. The ladder's is only the filter that
+        # fitted best; the keying it found says more, and the network's own runs more still.
+        unit = best[1]
+        for attempt in range(3):
+            l, v = rle(key)[1:]
+            if v.sum() >= 3:
+                seen = Timing(l[v] * dt, l[~v] * dt).unit
+                if attempt and abs(np.log(seen / unit)) < NET_UNIT:
+                    break
+                unit = float(np.clip(seen, 1.2 / MAX_WPM, 1.2 / MIN_WPM))
+            elif attempt:
+                break
+            prob, step = elements.read(y, fs_y, band_noise, unit)
+            found = _elements.marks(prob)
+            at = lambda i: int(round(i * step / dt))
+            key = np.zeros(len(y), bool)
+            for a, n, _ in found:
+                key[at(a):at(a + n)] = True
+        # A strong dash that sags by 10 dB half way and stays there it reads as two dots, taking the
+        # step for a space; but in a real space there is next to nothing left of the signal.
+        h, _ = _envelope_filter(fs_y, unit, FINE_DOTS)
+        fine = np.abs(np.convolve(y, h, mode="same"))
+        joined = False
+        for (a, n, dash), (b, m, dash2) in zip(found, found[1:]):
+            if joined or dash or dash2 or not _elements.DASH_STEPS[0] <= b + m - a <= _elements.DASH_STEPS[1]:
+                joined = False
+                continue
+            level = min(fine[at(a):at(a + n)].max(), fine[at(b):at(b + m)].max())
+            joined = bool(fine[at(a + n):at(b)].min() >= NET_FILLED * level)
+            if joined:
+                key[at(a + n):at(b)] = True
+        l, v = rle(key)[1:]
+        net = v.sum() >= 3 and Timing(l[v] * dt, l[~v] * dt).cost <= NET_MACHINE_COST
+        if not net:
+            key = classic
+
+    def read(key, faint_mask):
+        """Text, word times and what else is reported, from where the key was down."""
+        return _read_key(key, faint_mask, dt, profiles, lex, hint, A, n2, band_noise, fs_y)
+
+    got = read(key, None if net else keyed.faint)   # what the thresholds left faint says nothing about the network's runs
+    if got is None:
+        return None
+    text, times, tm, unknown, snr, first, last = got
+    if net and lex is not None:
+        # The network has learned exact machine timing. A paddle at speed is close enough to pass for
+        # that and still off enough to cost it a dot here and there, where the thresholds read plain words.
+        second = read(classic, keyed.faint)
+        if second is not None:
+            text, times = _best_of(text, times, second[0], second[1], lex, hint.words if hint else frozenset(), tm.unit)
+    if not is_readable(text, tm.cost, snr, unknown, NET_MIN_SNR_DB if net and tm.cost <= NET_WEAK_COST else MIN_SNR_DB):
+        return None
+    return Transmission(first, 1.2 / tm.unit, text, tm.cost, snr, last, times, tm.profile)
+
+
+def _best_of(text, times, other, other_times, lex, heard, unit):
+    """`text` with those stretches replaced from `other` that read clearly better there.
+
+    The two are readings of the same transmission. Where a word begins at
+    the same moment in both they are in step, and between two such moments
+    each has its own words for the same piece of signal.
+    """
+    def worth(words):
+        return sum(lex.worth(w, heard) for w in words)
+
+    a, b = text.split(" "), other.split(" ")
+    if len(a) != len(times) or len(b) != len(other_times):
+        return text, times
+    pairs, j = [], 0
+    for i, t in enumerate(times):
+        while j < len(b) and other_times[j] < t - unit:
+            j += 1
+        if j < len(b) and abs(other_times[j] - t) <= unit:
+            pairs.append((i, j))
+            j += 1
+    words, when = [], []
+    for (i, j), (i2, j2) in zip([(0, 0)] + pairs, pairs + [(len(a), len(b))]):
+        mine, theirs = a[i:i2], b[j:j2]
+        if theirs and theirs != mine and worth(theirs) >= worth(mine) + NET_CLASSIC_GAIN:
+            words += theirs
+            when += other_times[j:j2]
+        else:
+            words += mine
+            when += times[i:i2]
+    return " ".join(words), when
+
+
+def _read_key(key, faint_mask, dt, profiles, lex, hint, A, n2, band_noise, fs_y):
+    """See `read` in decode_transmission. Returns None if there is too little, or no speed fits."""
     starts, lens, vals = rle(key)
     if vals.sum() < 3:
         return None
     faint = None
-    if keyed.faint is not None:
+    if faint_mask is not None:
         # for how long, from either end of every space, the signal was faint and not gone
         lead, tail = np.zeros(len(lens)), np.zeros(len(lens))
         for i in np.flatnonzero(~vals):
-            f = keyed.faint[starts[i]:starts[i] + lens[i]]
+            f = faint_mask[starts[i]:starts[i] + lens[i]]
             gone = np.flatnonzero(~f)
             lead[i], tail[i] = (gone[0], len(f) - 1 - gone[-1]) if len(gone) else (len(f), len(f))
         faint = (lead * dt, tail * dt)
@@ -1034,13 +1327,12 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None):
     inner = np.zeros(len(lens), bool)
     inner[on[0]:on[-1]] = ~vals[on[0]:on[-1]]
     tm = Timing(lens[vals] * dt, lens[inner] * dt)
-    dot, cost = tm.unit, tm.cost
-    if not MIN_WPM <= 1.2 / dot <= MAX_WPM:
+    if not MIN_WPM <= 1.2 / tm.unit <= MAX_WPM:
         return None
     marks = int(vals.sum())
     between = lens[inner] * dt
     between = between[between >= tm.char_gap]
-    profile = Profile(tm.unit, tm.char_gap, tm.word_gap, marks, float(np.median(between)) if len(between) else 0.0)
+    tm.profile = Profile(tm.unit, tm.char_gap, tm.word_gap, marks, float(np.median(between)) if len(between) else 0.0)
     if marks < BORROW_BELOW:
         # too little to tell this operator's letter spaces from word spaces:
         # use what a longer transmission at the same speed showed
@@ -1049,15 +1341,13 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None):
                 tm.char_gap, tm.word_gap = p.char_gap * tm.unit / p.unit, p.word_gap * tm.unit / p.unit
                 break
     text, times = decode_runs(lens * dt, vals, tm, lex, hint.words if hint else frozenset(), with_times=True, faint=faint)
-    text, times = split_glued(text, times)
+    text, times = split_glued(text, times, lex.calls if lex is not None else ())
     unknown = decode_runs(lens * dt, vals, tm, faint=faint).count(UNKNOWN) if lex is not None else None
     mark = float(np.median(A[key])) ** 2
     n2 = float(np.median(n2[key]))             # noise while the key is down
     snr = max(mark - n2, 1e-30) / (float(np.median(band_noise[key])) / fs_y * SNR_REF_BW)
-    if not is_readable(text, cost, 10 * np.log10(snr), unknown):
-        return None
-    return Transmission(float(starts[on[0]] * dt), 1.2 / dot, text, cost, 10 * np.log10(snr),
-                        float((starts[on[-1]] + lens[on[-1]]) * dt), times, profile)
+    return (text, times, tm, unknown, 10 * np.log10(snr), float(starts[on[0]] * dt),
+            float((starts[on[-1]] + lens[on[-1]]) * dt))
 
 
 def fit_cost(marks, dot):
@@ -1065,12 +1355,13 @@ def fit_cost(marks, dot):
     return float(np.minimum(np.abs(d), np.abs(d - np.log(3))).mean())
 
 
-def decode(x, fs, lexicon=_lexicon.DEFAULT, hints=()):
+def decode(x, fs, lexicon=_lexicon.DEFAULT, hints=(), elements=None):
     """Decode every CW signal in `x` (real audio or complex I/Q).
 
     `lexicon` settles doubtful elements by what reads best (None turns that
     off). `hints` is a list of Hint: what a live decoder already knows about
-    some of the frequencies from its earlier passes.
+    some of the frequencies from its earlier passes. `elements` is the
+    optional network of elements.py, used in place of the keying thresholds.
     """
     x = np.asarray(x)
     P, freqs, dt, wss = stft_power(x, fs)
@@ -1092,7 +1383,11 @@ def decode(x, fs, lexicon=_lexicon.DEFAULT, hints=()):
         band_noise *= 1 + np.clip((over - GAP_NOISE_OVER[0]) / (GAP_NOISE_OVER[1] - GAP_NOISE_OVER[0]), 0, 1) * (over - 1)
         near = [h for h in hints if abs(h.freq - f0) < SAME_SIGNAL_HZ]
         hint = min(near, key=lambda h: abs(h.freq - f0)) if near else None
-        txs = decode_track(y, fs_y, band_noise, lexicon, hint)
+        txs = decode_track(y, fs_y, band_noise, lexicon, hint, elements)
+        other = other_carrier(y, fs_y)
+        if other is not None:                # the other side of the contact, a little off this frequency
+            turned = y * np.exp(-2j * np.pi * other * np.arange(len(y)) / fs_y)
+            txs = _one_at_a_time(txs + decode_track(turned, fs_y, band_noise, lexicon, hint, elements))
         chars = "".join(t.text for t in txs).replace(" ", "")
         if len(chars) < 3 or is_junk(chars):
             continue

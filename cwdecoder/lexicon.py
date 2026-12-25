@@ -7,6 +7,7 @@ so a word has to be worth more than the timing evidence against it.
 """
 import re
 
+from . import english
 from .morse import UNKNOWN
 
 CALL_RE = re.compile(
@@ -20,6 +21,7 @@ KNOWN_CALL = (1.5, 2.5, 3.0)
 HEARD_WORD = 2.5         # a word copied elsewhere in the same traffic
 WORD_BASE, WORD_PER_CHAR = 0.5, 0.4
 CALL_SHAPED = 0.5
+SHORT_WORD = 0.8         # a two-letter word, when a row of letters is divided into words
 
 # Procedural signals, abbreviations and Q codes
 _CW = """
@@ -67,6 +69,17 @@ class Lexicon:
             return True
         return "/" in word and any(len(p) >= 3 and p in self.calls for p in word.split("/"))
 
+    def is_word(self, word, words=None):
+        """True for a word of the list, also in the plural or with -D, -ED, -ING or -LY."""
+        words = self.words if words is None else words
+        if word in words:
+            return True
+        for end, least in (("S", 3), ("D", 3), ("ED", 4), ("ING", 4), ("LY", 4), ("ER", 4), ("EST", 4)):
+            stem = word[:-len(end)]
+            if word.endswith(end) and (len(stem) >= least and stem in words or len(end) > 1 and end != "LY" and stem + "E" in words):
+                return True
+        return False
+
     def score(self, words, heard=()):
         """Plausibility of a reading; higher is better, 0 is neutral."""
         total = 0.0
@@ -80,11 +93,28 @@ class Lexicon:
                 total += KNOWN_CALL[min(max(len(w), 4), 6) - 4]
             elif len(w) >= 3 and w in heard:
                 total += HEARD_WORD
-            elif w in self.words:
+            elif self.is_word(w):
                 total += WORD_BASE + WORD_PER_CHAR * len(w)
             elif CALL_RE.fullmatch(w):
                 total += CALL_SHAPED
         return total
+
+
+    def worth(self, word, heard=()):
+        """What a row of letters is worth as one word, when keying is divided into words.
+
+        As `score`, but with the common words of english.py as well: the
+        letters are settled by now, so a large list does no harm.
+        """
+        word = word.rstrip(",.?") or word
+        s = self.score([word], heard)
+        if s > 0 or UNKNOWN in word:
+            return s
+        if word in english.SHORT:
+            return SHORT_WORD
+        if len(word) >= 3 and self.is_word(word, english.WORDS):
+            return WORD_BASE + WORD_PER_CHAR * len(word)
+        return s
 
 
 DEFAULT = Lexicon()

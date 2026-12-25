@@ -155,6 +155,7 @@ for (let i = 0; i < 256; i++) {
 
 const BANDS = [1800, 3500, 5351.5, 7000, 10100, 14000, 18068, 21000, 24890, 28000];   // band bottoms, kHz
 const dialStep = () => Math.round(S.fHigh / 1000);   // kHz moved by PgUp / PgDn: half the waterfall
+const TYPED_HZ = 150;                    // a typed frequency this close to a station tunes to the station
 const SNAP_HZ = 45;                      // a click this close to a station tunes to the station
 
 // `tuned` is the operating frequency in Hz (absolute), or null when no frequency is picked.
@@ -346,7 +347,7 @@ document.addEventListener("mousedown", ev => {
 function tuneAt(hz) {
   const margin = 200;
   if (hz >= S.lo + S.fLow + margin && hz <= S.lo + S.fHigh - margin) {
-    const tr = nearest(hz - S.lo, 20);
+    const tr = nearest(hz - S.lo, TYPED_HZ);           // a typed frequency is a round one; the station is beside it
     tuned = tr ? S.lo + tr.freq : hz; say(""); render();
   } else setDial(hz / 1000, hz);
 }

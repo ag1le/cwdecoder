@@ -17,6 +17,7 @@ The format of a transcript is described in cwdecoder/score.py.
 """
 import argparse
 import functools
+from collections import Counter
 import glob
 import os
 import sys
@@ -25,19 +26,22 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from cwdecoder import decode, score, wavio  # noqa: E402
+from cwdecoder.elements import Elements  # noqa: E402
 from cwdecoder.lexicon import DEFAULT as LEXICON  # noqa: E402
+
+ELEMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cwdecoder", "elements.npz")
 
 print = functools.partial(print, flush=True)      # a row at a time, also into a file
 
 
-def copy(path, start, end, offset, snr=None, lexicon=LEXICON):
+def copy(path, start, end, offset, snr=None, lexicon=LEXICON, elements=None):
     """Decode part of a recording. Returns (signal or None, seconds decoded)."""
     x, fs = score.load_segment(path, start, end)
     if snr is not None:
         if np.iscomplexobj(x):
             raise SystemExit("%s: noise can only be added to a mono recording" % path)
         x = score.add_noise(x, fs, snr)
-    return score.pick(decode(x, fs, lexicon), offset), len(x) / fs
+    return score.pick(decode(x, fs, lexicon, elements=elements), offset), len(x) / fs
 
 
 def draft(args):
@@ -100,9 +104,12 @@ def main():
     ap.add_argument("--captures", nargs="+", default=["captures"], metavar="DIR",
                     help="directories holding the recordings (default: captures, and those listed in truth/captures.txt)")
     ap.add_argument("-d", "--diff", action="store_true", help="show where the copy differs from the text")
+    ap.add_argument("-k", "--kinds", action="store_true", help="count the errors by what went wrong (see score.kinds)")
     ap.add_argument("--snr", default="20", help="noise added to studio recordings (those marked 'noise: none'), "
                     "as key-down SNR in dB in 2500 Hz; several values separated by commas give one row each")
     ap.add_argument("--no-lexicon", action="store_true", help="do not settle doubtful elements by the word list")
+    ap.add_argument("--nn", nargs="?", const=ELEMENTS, metavar="NPZ", help="read the keying with the trained network "
+                    "(cwdecoder/elements.py) in place of the thresholds; its weights default to cwdecoder/elements.npz")
     ap.add_argument("--draft", metavar="WAV", help="print a draft transcript of this recording instead")
     ap.add_argument("--freq", type=float, help="with --draft and --locate: the station's frequency in kHz")
     ap.add_argument("--from", dest="start", type=float, default=0.0, help="with --draft: seconds into the recording")
@@ -119,6 +126,7 @@ def main():
     if not paths:
         raise SystemExit("no transcripts in truth/")
     lexicon = None if args.no_lexicon else LEXICON
+    elements = Elements.load(args.nn) if args.nn else None
     dirs = list(args.captures)
     extra = os.path.join("truth", "captures.txt")       # one directory per line: where else recordings are kept
     if os.path.exists(extra):
@@ -128,6 +136,7 @@ def main():
     print("%-34s %6s %5s %5s %5s %6s %5s %5s %5s %7s" %
           ("transcript", "noise", "dB", "WPM", "sent", "errors", "sub", "lost", "extra", "CER %"))
     total_err = total_len = missing = 0
+    by_kind = Counter()
     for path in paths:
         t = score.read(path)
         rec = next((os.path.join(d, t.recording) for d in dirs if os.path.exists(os.path.join(d, t.recording))), None)
@@ -136,9 +145,10 @@ def main():
             missing += 1
             continue
         for snr in (snrs if t.clean else [None]):
-            s, seconds = copy(rec, t.start, t.end, score.offset_hz(t, rec), snr, lexicon)
+            s, seconds = copy(rec, t.start, t.end, score.offset_hz(t, rec), snr, lexicon, elements)
             r = score.align(t.text, s.text if s else "")
             total_err, total_len = total_err + r.errors, total_len + r.ref_len
+            by_kind.update(score.kinds(r))
             print("%-34s %6s %5s %5s %5d %6d %5d %5d %5d %7.2f" % (
                 t.name[:34], "off air" if snr is None else "%+.0f dB" % snr,
                 "%.0f" % s.snr_db if s else "-", "%.0f" % s.wpm if s else "-",
@@ -149,6 +159,10 @@ def main():
     if total_len:
         print("%-34s %6s %5s %5s %5d %6d %5s %5s %5s %7.2f" %
               ("all", "", "", "", total_len, total_err, "", "", "", 100.0 * total_err / total_len))
+    if args.kinds:
+        print()
+        for kind, n in by_kind.most_common():
+            print("%-34s %6d" % (kind, n))
     if missing:
         print("%d transcript(s) skipped: recordings are not kept in the repository. tools/w1aw.py fetches "
               "the ARRL practice files; other directories go in truth/captures.txt" % missing)

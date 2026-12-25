@@ -14,6 +14,7 @@ Everything else is the text, in any layout. Without `recording`, the
 recording is the file in `captures/` with the transcript's own name.
 """
 import os
+from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -230,6 +231,61 @@ def differences(score, context=12):
         sent = "".join(o[1] for o in ops[lo:i]) + "[" + "".join(o[1] for o in ops[i:j]) + "]" + "".join(o[1] for o in ops[j:hi])
         got = "".join(o[2] for o in ops[lo:i]) + "[" + "".join(o[2] for o in ops[i:j]) + "]" + "".join(o[2] for o in ops[j:hi])
         out.append("%-*s  ->  %s" % (2 * context + 12, sent, got))
+        i = j
+    return out
+
+
+# One change to the dots and dashes that turns what was sent into what was copied.
+_ELEMENT_EDITS = (
+    ("-", "..", "dash cut in two"), ("..", "-", "two dots run together"),
+    ("-", ".", "dash shortened to a dot"), (".", "-", "dot lengthened to a dash"),
+    (".", "", "dot lost"), ("-", "", "dash lost"), ("", ".", "dot added"), ("", "-", "dash added"),
+)
+
+
+def _elements(chars):
+    """Dots and dashes of some characters, `/` between letters and `|`
+    between words; None if one of them is not a Morse character."""
+    out = []
+    for c in chars:
+        if c == " ":
+            out.append("|")
+        elif c in CODE or c in PROSIGNS:
+            out.append(PROSIGNS.get(c) or CODE[c])
+        else:
+            return None
+    return "/".join(out).replace("/|/", "|").replace("|/", "|").replace("/|", "|")
+
+
+def kinds(score):
+    """What went wrong at each place where the copy departs from the text.
+
+    Returns a Counter: the errors of each kind. Text alone decides it: the
+    dots and dashes of what was sent are compared with those of what was
+    copied. `HIGH` copied as `EIIGH` is a dot lost, though it shows as a
+    letter changed and a letter added; `CONDITION` as `CZNDITION` is a dash
+    cut in two. A dot lost right after a dash cannot be told from one that
+    ran into it, and is counted as lost.
+    """
+    out, ops, i = Counter(), score.ops, 0
+    while i < len(ops):
+        if ops[i][0] == "=":
+            i += 1
+            continue
+        j = i
+        while j < len(ops) and ops[j][0] != "=":
+            j += 1
+        a, b = _elements([o[1] for o in ops[i:j] if o[1]]), _elements([o[2] for o in ops[i:j] if o[2]])
+        if a is None or b is None:
+            kind = "not a Morse character"
+        else:
+            sa, sb = a.replace("/", "").replace("|", ""), b.replace("/", "").replace("|", "")
+            if sa == sb:
+                kind = "spacing only"
+            else:
+                kind = next((name for k in range(len(sa) + 1) for frm, to, name in _ELEMENT_EDITS
+                             if sa[k:k + len(frm)] == frm and sa[:k] + to + sa[k + len(frm):] == sb), "several elements")
+        out[kind] += j - i
         i = j
     return out
 

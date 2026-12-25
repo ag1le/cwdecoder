@@ -135,3 +135,12 @@ def test_a_procedural_sign_counts_as_one_character():
     assert ("del", "<AS>", "") in r.ops
     r = score.align("<AS> QST DE W1AW", "CQ CQ <AS> QST DE W1AW K")
     assert r.errors == 0 and "CQ CQ <AS> QST DE W1AW K"[r.hyp_start:r.hyp_end] == "<AS> QST DE W1AW"
+
+
+def test_kinds_name_what_happened_to_the_dots_and_dashes():
+    assert score.kinds(score.align("HIGH", "EIIGH", free_ends=False)) == {"dot lost": 2}
+    assert score.kinds(score.align("CONDITION", "CZNDITION", free_ends=False)) == {"dash cut in two": 1}
+    assert score.kinds(score.align("DID", "MID", free_ends=False)) == {"two dots run together": 1}
+    assert score.kinds(score.align("AN END", "A NEND", free_ends=False)) == {"spacing only": 2}
+    assert score.kinds(score.align("ONE", "O*E", free_ends=False)) == {"not a Morse character": 1}
+    assert not score.kinds(score.align("SAME", "SAME"))

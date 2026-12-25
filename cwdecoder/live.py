@@ -118,6 +118,7 @@ class Engine:
         self.boot = self.epoch               # tells a retuned engine from a restarted program
         self.tuner = None                    # function(kHz) that moves the receiver's dial, if it has one
         self.lexicon = Lexicon(validator.known if validator else ())
+        self.elements = None                 # a trained network to read the keying with (see elements.py)
         # audio filter: about 20 ms long whatever the sample rate, and applied centred
         self.fir = firwin(int(fs / 50) | 1, AUDIO_HALF_BW_HZ, fs=fs)
         self.generation = 0                  # goes up on every dial change
@@ -259,7 +260,7 @@ class Engine:
         if len(x) < 3 * self.fs:
             return
         started = time.time()
-        signals = decode(x, self.fs, self.lexicon, hints)
+        signals = decode(x, self.fs, self.lexicon, hints, elements=self.elements)
         fresh = []
         for s in signals:
             txs = []
@@ -614,6 +615,7 @@ class Hub:
             except Exception as e:
                 raise ValueError("%s %s" % (name or host, refusal(e)))
             engine = Engine(fs, old.lo, passband(fs), self.validator, self.window_s)
+            engine.elements = old.elements
             engine.tuner = source.retune
             previous, self.source, self.name, self.engine = self.source, source, name, engine
             previous.close()                             # frees its channel for other listeners
@@ -756,6 +758,8 @@ def main():
     ap.add_argument("--data-dir", default=DEFAULT_DATA_DIR if os.path.isdir(DEFAULT_DATA_DIR) else None)
     ap.add_argument("--level", choices=list(LEVELS), default="normal")
     ap.add_argument("--save-dir", default="captures", help="where the Save button writes recordings")
+    ap.add_argument("--nn", nargs="?", const="", metavar="NPZ", help="read machine-sent code with the trained network "
+                    "(better through fading and on weak signals, about twice the work); NPZ is another network than the one supplied")
     ap.add_argument("--no-open", action="store_true")
     args = ap.parse_args()
 
@@ -771,6 +775,9 @@ def main():
 
     validator = Validator(args.data_dir, level=args.level) if args.data_dir else None
     engine = Engine(fs, lo, passband(fs), validator, args.window)
+    if args.nn is not None:
+        from .elements import Elements
+        engine.elements = Elements.load(args.nn)
     hub = Hub(engine, source, validator, args.window, args.password, args.gain, args.save_dir, not args.fixed_gain)
     hub.start()
     threading.Thread(target=run_decoder, args=(hub, args.interval), daemon=True).start()

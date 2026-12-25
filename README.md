@@ -5,7 +5,11 @@ radio spectrum, decodes each one, picks out the callsigns, and shows the
 traffic in a browser, either from a recording or live from a KiwiSDR.
 
 The decoder was written from scratch and is tested against synthetic
-signals and against off-air recordings of text that is known.
+signals and against off-air recordings of text that is known. A small
+neural network can be switched on with `--nn` to read the keying of
+machine-sent code in place of the thresholds; on the recordings it was
+measured on it leaves four errors in ten (see
+[The element network](#the-element-network)).
 
 ![The live view on 40 m during a contest: waterfall with each transmission outlined, and the callsigns heard on each frequency](docs/screenshot.png)
 
@@ -165,12 +169,39 @@ of an SSB audio recording, and have no audio filter edges. Record with AGC off.
 Writes a self-contained HTML file to `views/` with the waterfall, the decoded
 stations and text, and the audio with a cursor that follows playback.
 
-### Options shared by all three
+### Behind another SDR program
+
+```sh
+some-sdr-program | .venv/bin/python -m cwdecoder.pipe -r 12000
+```
+
+`cwdecoder.pipe` reads audio samples from standard input (32-bit float, or
+16-bit integers with `-i`, at the rate given with `-r`) and prints a line
+for each frequency as its text settles:
+
+```
+700:12:CQ CQ DE OH2XYZ
+1500:8:W1ABC W1ABC K
+```
+
+That is the audio frequency in Hz, the signal-to-noise ratio in dB and the
+new words. It is the line format of `csdr-cwskimmer`, the skimmer of
+OpenWebRX+, and `-r`, `-f` and `-i` mean what they mean there. A word is
+printed once it is 8 seconds old (`--settle`), because a pipe cannot take a
+word back and the decoder still revises its latest copy. `--data-dir` is
+accepted as elsewhere.
+
+### Options
 
 | Option | Meaning |
 | --- | --- |
 | `--data-dir DIR` | directory with the callsign data files |
-| `--level minimal\|normal\|aggressive\|paranoid` | how strict callsign validation is (default `normal`) |
+| `--level minimal\|normal\|aggressive\|paranoid` | how strict callsign validation is (default `normal`; not in `cwdecoder.pipe`) |
+| `--nn [NPZ]` | read machine-sent code with the element network (`cwdecoder`, `cwdecoder.live` and `cwdecoder.pipe`); `NPZ` is another set of weights than the one supplied |
+
+`--nn` is off unless asked for. It needs nothing installed beyond the
+above: the network runs in numpy from `cwdecoder/elements.npz`. A pass
+takes about twice as long with it.
 
 Run any of the commands with `-h` for the full list.
 
@@ -259,6 +290,41 @@ Run any of the commands with `-h` for the full list.
     right one came back 73% of the time and a wrong one never; the remainder
     had more than one candidate.
 
+### The element network
+
+With `--nn`, step 6 has a second reader. Once the speed of a transmission
+is known, a small convolutional network (ten blocks of two layers, 40
+channels, 160 000 weights) is given what the decoder already has of that
+signal and says for every eighth of a dot length what the key was doing
+there: dot, dash, or the space between elements, letters or words. Its
+inputs are worked out from the baseband, not learned:
+
+- the power in a filter one dot long, in dB over the measured noise;
+- the same in a filter half as long;
+- the first against the key-down level around it, which is what a fade
+  changes;
+- how far the phase turned since the last step: steady under a carrier,
+  anything at all in noise;
+- the power a little way off the frequency on both sides, where keying
+  leaves nothing and static and neighbours do.
+
+So the network never has to learn speed, gain or frequency, and what it
+looks at spans about 40 dot lengths either way, three or four characters. Only where the key was
+down and up is taken from it. The timing fit, the word list and everything
+else in steps 7 to 11 work on its marks as they do on the thresholds'.
+
+It has learned machine timing, so its reading is taken only where its
+marks are as regular as a machine's; a hand-keyed transmission goes back to
+the thresholds. Where both readings exist and the thresholds' words are
+clearly the more plausible ones, those words are taken. With the network,
+transmissions are reported down to −13 dB in place of −8 dB.
+
+The network was trained on simulated signals only (`nn/`): random text at
+10 to 45 WPM, from −12 to 48 dB, through simulated fading of several
+kinds, with static, a carrier nearby or a neighbouring station on some of
+them. No recording was used in training. Results are under
+[With the network](#with-the-network).
+
 Live mode re-decodes the last 45 seconds every 2 seconds and merges the result
 into what was already copied. Three things are carried from one pass to the
 next for each frequency:
@@ -280,7 +346,9 @@ Signal strengths are key-down power over noise in a 2500 Hz bandwidth.
 ```
 cwdecoder/
   decoder.py     the signal processing and decoding (steps 1–10)
+  elements.py    the element network that reads the keying with --nn (weights: elements.npz)
   lexicon.py     words and callsigns that settle doubtful elements (step 9)
+  english.py     common English words, for dividing words that were run together
   callsign.py    validation data, classification, voting and suggestions
   morse.py       the code table
   wavio.py       WAV input
@@ -289,16 +357,20 @@ cwdecoder/
   kiwi.py        KiwiSDR WebSocket client
   receivers.py   the public list of KiwiSDRs
   live.py        live engine, audio and web server (page: live.html)
+  pipe.py        audio on standard input, text lines out, for other SDR programs
   synth.py       synthetic CW for tests and benchmarks
   score.py       transcripts, and scoring a copy against one
 tests/           pytest suite
 truth/           transcripts of recordings (what was actually sent); only the recipe is kept here
 tools/bench.py   character error rate on synthetic signals, by speed and strength, with jitter and fading
-tools/cer.py     character error rate against the transcripts in truth/
+tools/cer.py     character error rate against the transcripts in truth/ (-k: errors by kind)
 tools/w1aw.py    fetches the ARRL code practice files, audio and text
 tools/record.py  records I/Q from a KiwiSDR, at once or at a set time
 tools/bulletins.py   rebuilds the W1AW bulletin transcripts from the ARRL's pages
 tools/snr2013.py     the fldigi noise test of January 2013, repeated on this decoder
+tools/simfade.py     compares the decoder's errors on simulated fading with those on a recording
+nn/              training of the element network: examples, model, training, export (needs PyTorch; NOTES.md: what was tried)
+nn/planted.py    the decoder's errors on known text planted in recordings, with and without the network (no PyTorch)
 trainer/         a practice page for single characters (open reflex.html in a browser)
 ```
 
@@ -427,7 +499,7 @@ them.
 | Jun 23 0259 | MA/CT border | ARLP025 | 25 dB | 2761 | 11 | 0.40% |
 | Jun 23 2059 | MA/CT border | ARLP025 | 26 dB | 2960 | 20 | 0.68% |
 | Jun 24 0001 | Sutton MA | ARLP025 | 31 dB | 3114 | 6 | 0.19% |
-| Jun 24 0301 | Sutton MA | ARLP025 | 24 dB | 2925 | 32 | 1.09% |
+| Jun 24 0301 | Sutton MA | ARLP025 | 24 dB | 2925 | 31 | 1.06% |
 | Jun 24 2058 | Carmel NY | ARLP025 | 34 dB | 2862 | 8 | 0.28% |
 | Jun 24 2358 | Carmel NY | ARLP025 | 34 dB | 2167 | 20 | 0.92% |
 | Jun 25 0259 | MA/CT border | ARLP025 | 19 dB | 2343 | 56 | 2.39% |
@@ -436,9 +508,9 @@ them.
 | Jun 26 2059 | MA/CT border | ARLD025 | 28 dB | 1927 | 337 | 17.49% |
 | Jun 29 2101 | Sutton MA | ARLP035 | 26 dB | 2341 | 6 | 0.26% |
 | Jun 29 2359 | MA/CT border | ARLP035 | 26 dB | 2825 | 78 | 2.76% |
-| Jun 30 0259 | MA/CT border | ARLP035 | 17 dB | 2481 | 90 | 3.63% |
+| Jun 30 0259 | MA/CT border | ARLP035 | 17 dB | 2481 | 89 | 3.59% |
 | Jun 30 2059 | MA/CT border | ARLP035 | 22 dB | 2651 | 66 | 2.49% |
-| All | | | | 40666 | 785 | 1.93% |
+| All | | | | 40666 | 783 | 1.93% |
 
 Every one of these signals is far stronger than anything the synthetic
 tables call difficult, and strength does not predict the error rate: the
@@ -469,6 +541,90 @@ W1AW fades down into it.
 It is one station, one speed and one band. The settings were not pushed to
 the best figure for that reason, but they have not met other signals yet.
 
+### With the network
+
+```sh
+.venv/bin/python tools/cer.py truth/w1aw_06*.txt --nn
+.venv/bin/python tools/bench.py --nn
+```
+
+The same recordings and transcripts, read with `--nn`:
+
+| Set | Sent | Thresholds | Network |
+| --- | --- | --- | --- |
+| W1AW bulletins, June 2026, 40 m, four receivers (the table above) | 40 666 | 783 (1.93%) | 297 (0.73%) |
+| W1AW bulletins and practice runs, December 2026, 80 m and 40 m, one receiver | 20 123 | 377 (1.87%) | 130 (0.65%) |
+| ARRL practice files with white noise, −6 dB | 14 481 | 308 (2.13%) | 198 (1.37%) |
+| the same, 0 dB | 14 481 | 9 (0.06%) | 95 (0.66%) |
+| the same, +20 dB | 14 481 | 5 (0.03%) | 57 (0.39%) |
+
+Where the gain is: fading and weak signals. The five June recordings near
+0300 UTC, which fade within single dashes, go from 223 errors to 55; the
+weak stretch of Jun 26 2059 from 337 to 130; the December practice runs at
+20 to 35 WPM from 164 to 34. In white noise at −6 dB the 30 to 40 WPM
+files go from 283 errors to 161.
+
+Where it loses: slow code sent with long pauses. Most of the errors it
+adds on clean and 0 dB practice files are in three of them (5 WPM at
++20 dB: 3 errors become 48; 7.5 WPM at 0 dB: 0 become 48; 13 WPM at 0 dB:
+2 become 24), and off the air the 5 and 7.5 WPM runs go from 20 errors to
+56. The network was trained on letters three units apart and has not seen
+that spacing. Elsewhere on strong signals it adds an error in a few
+thousand characters.
+
+What these figures are not: a test on recordings the method had never
+seen. The network itself saw no recording, but the rules around it (when
+its reading is taken, how a dash it cut in two is mended) were settled
+while looking at these same June and December recordings. Hand-sent code
+is not in them at all; there the network's reading is seldom taken and it
+changes little.
+
+#### Known text planted in real noise
+
+`nn/planted.py` finds an empty frequency in a recording, adds machine-sent
+code of random text there at a known strength, and decodes that frequency.
+In ten off-air recordings from 80 m and 40 m, steady code at 18 WPM gave
+these character error rates (key-down strength, in 2500 Hz):
+
+| | 0 dB | −3 dB | −6 dB | −9 dB | −12 dB |
+| --- | --- | --- | --- | --- | --- |
+| Thresholds | 1.8% | 7.5% | 14.8% | 97.4% | 98.7% |
+| Network | 0.2% | 0.9% | 5.4% | 13.5% | 63.5% |
+
+With simulated fading, modelled on the night recordings, the network gives
+14.2% at 0 dB and 44.2% at −6 dB; the thresholds give 57.7% and 90.5%. To
+try it on a recording of your own:
+
+```sh
+.venv/bin/python -m nn.planted net=cwdecoder/elements.npz -- recording_iq.wav
+```
+
+A recording named more than once gets another signal each time. The table
+is from ten recordings named three times each, 30 signals to a figure. The
+recordings are not in the repository.
+
+### Training the network
+
+Training needs PyTorch, which the decoder does not; a second environment
+keeps it apart:
+
+```sh
+python3 -m venv .venv-nn
+.venv-nn/bin/pip install numpy scipy torch
+mkdir -p nn/runs
+.venv-nn/bin/python -m nn.data train 24000 nn/runs/train.pkl   # simulated examples
+.venv-nn/bin/python -m nn.data test nn/runs/test.pkl           # a test set, made as audio
+.venv-nn/bin/python -m nn.train E 12000                        # input E: all five channels
+.venv-nn/bin/python -m nn.evaluate E
+.venv-nn/bin/python -m nn.export E my_elements.npz
+.venv/bin/python -m cwdecoder recording.wav --nn my_elements.npz
+```
+
+On an Apple M-series machine the training itself takes about ten minutes. The weights
+supplied were trained on machine keying only. `nn/data.py` as it stands
+makes half its examples with uneven, hand-like keying; a network trained
+on that mix did no better on the recordings, so it was not kept. `nn/NOTES.md` records what else was tried.
+
 ## Limitations
 
 - Fading within an element is handled for strong signals (step 6): from
@@ -482,8 +638,13 @@ the best figure for that reason, but they have not met other signals yet.
 - Settling doubtful elements can pick a wrong reading that happens to be a
   word or a known callsign. Short known callsigns are the likeliest case,
   since so many exist; they are given less weight for that reason.
-- Off-air accuracy has been measured on one station at one speed (W1AW,
-  18 WPM, 40 m); see [Off the air](#off-the-air).
+- Off-air accuracy has been measured on one station (W1AW, mostly 18 WPM,
+  40 m and 80 m); see [Off the air](#off-the-air).
+- The element network (`--nn`) helps with machine-sent code only. It makes
+  slow code with long pauses (5 and 7.5 WPM practice runs) worse, adds an
+  occasional error on strong clean signals, and about doubles the work.
+  Its figures come from recordings that were looked at while the rules
+  around it were written.
 - Slow code sent with long pauses is rejoined only when at least three
   pieces follow each other within five seconds; a lone short word after a
   longer silence is still dropped.

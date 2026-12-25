@@ -14,7 +14,8 @@ Everything under "Decoding" is hard to judge without these, so they come first.
    which `tools/record.py` can record on schedule; their text has to be
    corrected from the decoder's own copy), other bands, hand keying, and
    weak signals. Five June recordings hold a Field Day bulletin whose text
-   has not been fetched.
+   has not been fetched. Twenty transcripts of December 2026 (80 m and
+   40 m, practice runs from 5 to 35 WPM) have been added since.
 2. **A harsher synthetic channel in `tools/bench.py`.** Periodic fading is
    in. Still missing: static crashes, an interfering signal 50–100 Hz away,
    and bug-style keying with short dots and long dashes.
@@ -25,6 +26,26 @@ Everything under "Decoding" is hard to judge without these, so they come first.
    exchanges, which is what the word list is for.
 
 ## Decoding
+
+The element network (`--nn`, described in the README) is the newest part
+and the least tested. What it needs, in order:
+
+- **A test it has not been tuned on.** Fresh W1AW recordings, scored once,
+  thresholds against network.
+- **Slow code with long pauses.** It was trained on letters three units
+  apart and makes 5 and 7.5 WPM practice runs worse. Either such spacing
+  goes into the training examples, or those transmissions stay with the
+  thresholds.
+- **Hand keying.** Its reading is taken only where the marks are as regular
+  as a machine's. Measured on strong signals off the air, what the training
+  examples call hand keying is not what operators do: real irregularity is
+  mostly in the spaces between letters and words and in a tempo that
+  wanders, on top of elements a keyer made exact. Recordings of straight
+  keys and bugs are wanted, to measure fists from and to test on.
+- **Static.** A steady 18 WPM signal at −9 dB gets 13.5% errors in real
+  band noise, against 0.9% in white noise (`nn/NOTES.md`); how much of
+  what is lost under static anything could read is not known.
+- **Run time.** A pass takes about twice as long with it.
 
 4. **Fading, the rest of it.** Strong signals are covered: a second
    threshold, and from 30 dB a short filter with a threshold 24 dB below the

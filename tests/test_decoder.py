@@ -93,6 +93,17 @@ def test_glued_procedural_words_are_split():
     assert split_glued("RRRTUKI0ER") == "RRRTUKI0ER"            # only a leading word is split off
     assert split_glued("TUKI0ER 5NN") == "TU KI0ER 5NN"
     assert split_glued("DE1 CQD DEAR TUNE") == "DE1 CQD DEAR TUNE"   # ordinary words are left alone
+    # a sign-off sent as one word
+    assert split_glued("INA LILWHILEHEEBTUWB0GKHDEK4UX") == "INA LILWHILEHEEBTU WB0GKH DE K4UX"
+    assert split_glued("TUK6XKDEK4WJ K") == "TU K6XK DE K4WJ K"
+    # a state sent straight after the call area
+    assert split_glued("CQ W1AW/5LA W1AW/7WA K") == "CQ W1AW/5 LA W1AW/7 WA K"
+    assert split_glued("W1AW/5LA", times=[1.5]) == ("W1AW/5 LA", [1.5, 1.5])
+    assert split_glued("OH2XYZ/4XZ W1AW/P W1AW/QRP") == "OH2XYZ/4XZ W1AW/P W1AW/QRP"
+    assert split_glued("RRDEK4UXSOLIDZTCH") == "RRDEK4UXSOLIDZTCH"         # where the callsign ends is not known,
+    assert split_glued("RRDEK4UXSOLIDZTCH", calls={"K4UX"}) == "RR DE K4UX SOLIDZTCH"     # unless the callsign is
+    assert split_glued("MADE CODE5NN INSIDE3A") == "MADE CODE5NN INSIDE3A"
+    assert split_glued("A BDEK4UX", [1.0, 2.0]) == ("A B DE K4UX", [1.0, 2.0, 2.0, 2.0])
 
 
 def test_unreadable_transmissions_are_rejected():
@@ -104,6 +115,9 @@ def test_unreadable_transmissions_are_rejected():
     assert not is_readable("T*4WW", 0.10, 3.0)                         # too many non-characters
     assert not is_readable("73 EE", 0.10, -7.8)                        # short and weak
     assert not is_readable("ES SR DOING FB", 0.10, -9.0)               # below the floor
+    assert not is_readable("EHSEIHE SIEEHS SIESIIIEEHS", 0.07, 5.0)    # no dash among them      
+    assert is_readable("THIS SEEMS HIGH", 0.07, 5.0)                   # plain words that happen to be nearly all dots
+    assert is_readable("HI HI", 0.07, 5.0)
 
 
 def test_signal_at_the_centre_of_an_iq_stream():
@@ -179,6 +193,36 @@ def test_doubtful_spaces_are_settled_by_what_reads_best():
     assert len(times) == len(words) and times == sorted(times) and times[0] == 0.0
 
 
+def test_words_run_together_are_divided_where_the_words_are():
+    import numpy as np
+    from cwdecoder.decoder import decode_runs
+    from cwdecoder.lexicon import Lexicon
+    words = "HOPE U HAVE A GREAT FAMILY VISIT BT WE GOT THE YARD WORK DONE THIS WEEK ES NOW RELAX MOST OF THE DAY".split()
+    # letter spaces from 2.5 to 3.7 units, and word spaces of 3.9 to 4.3: no boundary separates them
+    rng = np.random.default_rng(3)
+    tweak = {}
+    for w, word in enumerate(words):
+        for n in range(len(word)):
+            tweak[w, n] = rng.uniform(3.9, 4.3) if n == len(word) - 1 else rng.uniform(2.5, 3.7)
+    lens, vals, _ = _runs(words, 0.055, tweak=tweak)
+    assert len(decode_runs(lens, vals, None).split()) < len(words) / 2
+    assert decode_runs(lens, vals, None, Lexicon()) == " ".join(words)
+    text, times = decode_runs(lens, vals, None, Lexicon(), with_times=True)
+    assert len(times) == len(words) and times == sorted(times)
+
+
+def test_even_sending_is_not_divided_inside_its_words():
+    from cwdecoder.decoder import decode_runs
+    from cwdecoder.lexicon import Lexicon
+    # NOTABLE, BEGONE and CARPET are not in the word lists; NOT ABLE, BE GONE and CAR PET are
+    words = "A NOTABLE DAY ES THE CARPET IS BEGONE NOW SO WE HAVE A NOTABLE CARPET ES A FINE DAY".split()
+    lens, vals, _ = _runs(words, 0.055)
+    assert decode_runs(lens, vals, None, Lexicon()) == " ".join(words)
+    # nor where the word spaces are short but the letter spaces are all alike
+    lens, vals, _ = _runs(words, 0.055, word=5.0)
+    assert decode_runs(lens, vals, None, Lexicon()) == " ".join(words)
+
+
 def test_doubtful_marks_are_settled_by_known_callsigns_and_repeats():
     from cwdecoder.decoder import decode_runs
     from cwdecoder.lexicon import Lexicon
@@ -218,7 +262,7 @@ def test_short_transmission_borrows_spacing_from_a_longer_one():
     first = decode(long_, fs)[0]
     assert first.text == "CQ CQ CQ DE WB3FT WB3FT WB3FT K"
     short = synth.mix([keyed("TU K", 0.5)], fs, snr_db=20)
-    assert decode(short, fs)[0].text != "TU K"                     # on its own: too few spaces to tell them apart
+    assert decode(short, fs, lexicon=None)[0].text != "TU K"       # by its timing alone: too few spaces to tell them apart
     hint = Hint(first.freq, [t.profile for t in first.transmissions])
     assert decode(short, fs, hints=[hint])[0].text == "TU K"
 
@@ -417,3 +461,34 @@ def test_two_stations_taking_turns_are_not_joined():
     c = synth.tone("N4XYZ", 700, 25, fs, start=len(b) / fs + 1.6)
     signals = decode(synth.mix([a, b, c], fs, snr_db=20), fs)
     assert [t.text for t in signals[0].transmissions] == ["W1AW", "K2EAG", "N4XYZ"]
+
+
+def test_a_fading_path_has_unit_power_and_rayleigh_nulls():
+    fs = 200.0
+    p = np.abs(synth.fading(fs, 1.0, rng=np.random.default_rng(0))(int(600 * fs))) ** 2
+    assert abs(p.mean() - 1) < 0.01
+    assert 0.07 < (p < 0.1).mean() < 0.13          # 10 dB down a tenth of the time
+    steady = np.abs(synth.fading(fs, 1.0, steady_db=6, rng=np.random.default_rng(0))(int(600 * fs))) ** 2
+    assert abs(steady.mean() - 1) < 0.1 and (steady < 0.1).mean() < 0.02
+
+
+def test_a_faded_tone_follows_the_path_and_static_comes_in_bursts():
+    path = synth.fading(FS, 2.0, rng=np.random.default_rng(1))
+    sig = synth.tone("TEST TEST", 700, 20, FS, path=path)
+    plain = synth.tone("TEST TEST", 700, 20, FS)
+    assert len(sig) == len(plain) and not np.allclose(sig, plain)
+    assert not synth.static(FS, FS, 0.0, 20).any()
+    s = synth.static(60 * FS, FS, 2.0, 20, rng=np.random.default_rng(2))
+    assert 0.005 < (s != 0).mean() < 0.2 and np.abs(s).max() > 5
+
+
+def test_both_sides_of_a_contact_are_read_when_they_are_30_hz_apart():
+    # the weaker one answers 30 Hz off: one signal to the filter bank, and the stronger one sets the carrier
+    first = "W1ABC DE K2XYZ GM OM TNX FER CALL UR RST 579 579 NAME BOB BOB HW? BK"
+    second = "K2XYZ DE W1ABC R R TNX BOB UR 559 559 NAME JIM JIM QTH BOSTON BK"
+    a = synth.tone(first, 700, 22, FS, start=0.5)
+    b = synth.tone(second, 730, 22, FS, start=len(a) / FS + 1.5, amp=0.25)
+    a = np.r_[a, np.zeros(len(b) - len(a))]
+    got = decode(synth.mix([a, b], FS, snr_db=20, rng=np.random.default_rng(4)), FS)
+    assert len(got) == 1
+    assert [t.text for t in got[0].transmissions] == [first, second]

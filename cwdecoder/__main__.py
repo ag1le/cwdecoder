@@ -37,6 +37,8 @@ def main():
     ap.add_argument("--watch", default="", help="comma-separated watch list of callsigns")
     ap.add_argument("--level", choices=list(LEVELS), default="normal", help="callsign validation level")
     ap.add_argument("--min-copies", type=int, default=1, help="only report callsigns copied at least this many times")
+    ap.add_argument("--nn", nargs="?", const="", metavar="NPZ", help="read machine-sent code with the trained network "
+                    "(better through fading and on weak signals, about twice the work); NPZ is another network than the one supplied")
     ap.add_argument("--no-validation", action="store_true", help="print every callsign-shaped word")
     args = ap.parse_args()
 
@@ -48,7 +50,11 @@ def main():
     if args.lo is None:
         args.lo = wavio.guess_lo(args.wav)
 
-    signals = decode(data, fs, Lexicon(validator.known if validator else ()))
+    elements = None
+    if args.nn is not None:
+        from .elements import Elements
+        elements = Elements.load(args.nn)
+    signals = decode(data, fs, Lexicon(validator.known if validator else ()), elements=elements)
     for s in sorted(signals, key=lambda s: s.freq):
         calls = ", ".join(describe(e) for e in elect(s.callsign_copies, validator, min_count=args.min_copies))
         print("%12.1f Hz  %5.1f dB  %2.0f WPM  %s" % (s.freq + args.lo, s.snr_db, s.wpm, calls))

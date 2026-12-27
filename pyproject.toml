@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cwdecoder"
+dynamic = ["version"]
+description = "A multi-signal Morse code (CW) decoder, live from a KiwiSDR or from recordings"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Mauri Niininen (AG1LE)" }]
+keywords = ["morse", "cw", "ham radio", "amateur radio", "decoder", "kiwisdr", "sdr", "skimmer"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Communications :: Ham Radio",
+]
+dependencies = ["numpy", "scipy", "websocket-client"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/ag1le/cwdecoder"
+Issues = "https://github.com/ag1le/cwdecoder/issues"
+Video = "https://youtu.be/4cTkuB8ytZ0"
+Article = "https://ag1le.blogspot.com/2026/12/fourteen-years-of-morse-decoders-what.html"
+
+[project.scripts]
+cwdecoder = "cwdecoder.__main__:main"
+cwdecoder-live = "cwdecoder.live:main"
+cwdecoder-view = "cwdecoder.ui:main"
+cwdecoder-pipe = "cwdecoder.pipe:main"
+cwdecoder-db = "cwdecoder.db:main"
+
+[tool.hatch.version]
+path = "cwdecoder/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["cwdecoder"]
+
+[tool.hatch.build.targets.sdist]
+include = ["cwdecoder", "tests", "README.md", "ROADMAP.md", "LICENSE", "requirements.txt"]

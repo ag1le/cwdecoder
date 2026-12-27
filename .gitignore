@@ -25,3 +25,6 @@ articles/
 
 # data and weights of the neural-network experiments
 nn/runs/
+
+# built packages
+dist/

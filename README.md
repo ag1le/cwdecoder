@@ -11,7 +11,7 @@ machine-sent code in place of the thresholds; on the recordings it was
 measured on it leaves four errors in ten (see
 [The element network](#the-element-network)).
 
-![The live view on 40 m during a contest: waterfall with each transmission outlined, and the callsigns heard on each frequency](docs/screenshot.png)
+![The live view on 40 m during a contest: waterfall with each transmission outlined, and the callsigns heard on each frequency](https://raw.githubusercontent.com/ag1le/cwdecoder/main/docs/screenshot.png)
 
 A two-minute video shows it running live on 40 m and 20 m:
 [cwdecoder: decoding every Morse signal in a band at once](https://youtu.be/4cTkuB8ytZ0).
@@ -24,18 +24,35 @@ in a blog post:
 Experimental. It copies clean and moderately weak signals well and is honest
 about the rest by not showing them. Known weak points are listed under
 [Limitations](#limitations), and what is planned next in
-[ROADMAP.md](ROADMAP.md).
+[ROADMAP.md](https://github.com/ag1le/cwdecoder/blob/main/ROADMAP.md).
 
 ## Setup
 
-Developed on Python 3.14; nothing older has been tried.
+```sh
+pip install cwdecoder
+```
+
+or, to have it as a program of its own, `pipx install cwdecoder`. It needs
+Python 3.10 or newer, and brings NumPy, SciPy and websocket-client with it.
+That gives five commands:
+
+| Command | Same as | What it does |
+| --- | --- | --- |
+| `cwdecoder-live` | `python -m cwdecoder.live` | the live view, from a KiwiSDR or a recording replayed |
+| `cwdecoder` | `python -m cwdecoder` | decodes a recording in the terminal |
+| `cwdecoder-view` | `python -m cwdecoder.ui` | makes a page of a recording |
+| `cwdecoder-pipe` | `python -m cwdecoder.pipe` | decodes audio that another SDR program pipes in |
+| `cwdecoder-db` | `python -m cwdecoder.db` | says what a database made with `--db` holds |
+
+To work on the code, clone the repository instead; the examples below are
+written that way:
 
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-Callsign validation uses data files that are not in this repository:
+Callsign validation uses data files that are not in the package or the repository:
 
 - `MASTER.DTA`, a Super Check Partial callsign database, from
   supercheckpartial.com;
@@ -713,7 +730,7 @@ under the terms of the GNU General Public License as published by the Free
 Software Foundation, either version 3 of the License, or (at your option)
 any later version. It is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE)
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](https://github.com/ag1le/cwdecoder/blob/main/LICENSE)
 for the full text.
 
 The transcripts, recordings and callsign data it works with belong to

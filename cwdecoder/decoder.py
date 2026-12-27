@@ -1095,6 +1095,7 @@ def is_readable(text, cost, snr_db, unknown=None, min_snr_db=MIN_SNR_DB):
 
 _GLUE_PREFIXES = ("CQ", "DE", "TU")
 _GLUE_ENDS = ("TU", "BT", "BK", "ES", "73", "CQ")       # what often stands right before a callsign
+_REPORTS = ("5NN", "599")
 _GLUE_WORDS = {"CQ", "DE", "TEST", "SST", "SES", "DX", "POTA", "SOTA", "SKCC", "CWT", "FD"}
 
 
@@ -1139,7 +1140,8 @@ def split_glued(text, times=None, calls=()):
     word or is shaped like a callsign, and so is a sign-off at the end of
     a word (see _sign_off; `calls` are the callsigns known). A state or
     province sent straight after a call area is split off too (W1AW/5LA
-    is W1AW/5 in Louisiana). With `times`
+    is W1AW/5 in Louisiana), or straight after a report, with the TU in
+    front of that (TU5NNON is TU 5NN ON). With `times`
     (one per word), returns (text, times) with the parts of a split word
     sharing its time.
     """
@@ -1149,13 +1151,19 @@ def split_glued(text, times=None, calls=()):
         while len(word) > 2 and word[:2] in _GLUE_PREFIXES:
             rest = word[2:]
             if not (rest in _GLUE_WORDS or CALL_RE.fullmatch(rest)
-                    or (rest[:2] in _GLUE_PREFIXES and len(rest) > 2)):
+                    or (rest[:2] in _GLUE_PREFIXES and len(rest) > 2)
+                    or (word[:2] == "TU" and rest[:3] in _REPORTS)):
                 break
             out.append(word[:2])
             word = rest
         for part in _sign_off(word, calls) or [word]:
             m = _CALL_AREA_RE.fullmatch(part)
-            out += [m[1], m[2]] if m and m[2] in _STATES and CALL_RE.fullmatch(m[1]) else [part]
+            if m and m[2] in _STATES and CALL_RE.fullmatch(m[1]):
+                out += [m[1], m[2]]
+            elif part[:3] in _REPORTS and part[3:] in _STATES:
+                out += [part[:3], part[3:]]
+            else:
+                out.append(part)
         if times is not None:
             when += [times[n] if n < len(times) else 0.0] * (len(out) - first)
     return " ".join(out) if times is None else (" ".join(out), when)

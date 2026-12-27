@@ -9,6 +9,9 @@ data/
 # generated output and recordings
 views/
 captures/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 
 # local working material
 extracted/

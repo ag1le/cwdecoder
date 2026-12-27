@@ -191,6 +191,36 @@ printed once it is 8 seconds old (`--settle`), because a pipe cannot take a
 word back and the decoder still revises its latest copy. `--data-dir` is
 accepted as elsewhere.
 
+### Into a database
+
+```sh
+.venv/bin/python -m cwdecoder recording.wav --db log.sqlite
+.venv/bin/python -m cwdecoder.live --host kiwisdr.local --freq 7033.82 --db log.sqlite
+```
+
+`--db` also writes what is copied to an SQLite database, which is made if
+it is not there; several recordings and live runs can go into one file.
+Every transmission is a row with its frequency, time, speed, strength and
+text. Its words are rows too, each marked as a callsign, a CQ, a report and
+so on, and every callsign in it is a *sighting*. The view `heard` has one
+line for each sighting:
+
+```sh
+# who called CQ, where, how often and when last
+sqlite3 -column log.sqlite "SELECT call, khz, count(*), max(utc) FROM heard
+                            WHERE role = 'cq' GROUP BY call, khz ORDER BY max(utc) DESC"
+# everything copied from one station
+sqlite3 log.sqlite "SELECT DISTINCT utc, khz, text FROM heard WHERE call = 'W1AW'"
+```
+
+The live view writes while it runs, and other programs can read the file
+meanwhile. Its latest transmissions are still being read again on every
+pass: they have `final` = 0 and are replaced until they have left the
+45 seconds that are decoded again. `python -m cwdecoder.db log.sqlite`
+says what a file holds, and with `--reread` makes the words and sightings
+again from the text, after a change to the rules or the callsign data. The tables are
+described at the top of `cwdecoder/db.py`.
+
 ### Options
 
 | Option | Meaning |
@@ -260,7 +290,8 @@ Run any of the commands with `-h` for the full list.
 8. **Text.** Elements become characters and words. A group of elements that
    is not a Morse character is cut at its widest gap, which recovers letters
    an operator ran together. Procedural words sent
-   without a gap (`CQCQ DEK2P`) are separated.
+   without a gap (`CQCQ DEK2P`) are separated, and so is a contest
+   exchange run together (`TU5NNON` is `TU 5NN ON`).
 9. **Doubtful elements.** A mark close to the boundary between dot and dash,
    or a space close to the boundary between letter and word space, could be
    either. Each gets a cost for being read the other way: its distance from
@@ -358,6 +389,7 @@ cwdecoder/
   receivers.py   the public list of KiwiSDRs
   live.py        live engine, audio and web server (page: live.html)
   pipe.py        audio on standard input, text lines out, for other SDR programs
+  db.py          what was copied, in an SQLite database (--db)
   synth.py       synthetic CW for tests and benchmarks
   score.py       transcripts, and scoring a copy against one
 tests/           pytest suite

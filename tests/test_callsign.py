@@ -147,5 +147,10 @@ def test_traffic_words_run_together_are_not_a_callsign():
     for word in ["K1ES", "DR1A", "UR5ABC", "W1AW", "ES1TU", "OH73A", "KH6/UR5NN", "DE1TU"]:
         assert not run_together(word), word
     assert [e.call for e in elect(["ES73DE", "W1AW", "ES73DE", "UR5NN"])] == ["W1AW"]
+    # a report with the exchange run on behind it
+    for word in ["TU5NNON", "TU5NNT", "TU5NNN", "5NN4B", "5NN90BK", "UR599001"]:
+        assert run_together(word), word
+    for word in ["K5NNA", "N5NN", "W5NNX", "N5NME", "W1AW/5NN", "KD5NNA"]:
+        assert not run_together(word), word
     # a callsign in the database stays one, whatever it could be read as
     assert [e.call for e in elect(["UR5NN"], Validator(watch=["UR5NN"]))] == ["UR5NN"]

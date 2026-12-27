@@ -92,6 +92,8 @@ def test_glued_procedural_words_are_split():
     assert split_glued("CQCQSES DEK2P BK") == "CQ CQ SES DE K2P BK"
     assert split_glued("RRRTUKI0ER") == "RRRTUKI0ER"            # only a leading word is split off
     assert split_glued("TUKI0ER 5NN") == "TU KI0ER 5NN"
+    assert split_glued("VE3MM TU5NNON") == "VE3MM TU 5NN ON"        # a report with the province run on
+    assert split_glued("5NNQC TU5NN 5NNT TU5NNT") == "5NN QC TU 5NN 5NNT TU 5NNT"
     assert split_glued("DE1 CQD DEAR TUNE") == "DE1 CQD DEAR TUNE"   # ordinary words are left alone
     # a sign-off sent as one word
     assert split_glued("INA LILWHILEHEEBTUWB0GKHDEK4UX") == "INA LILWHILEHEEBTU WB0GKH DE K4UX"

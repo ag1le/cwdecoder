@@ -55,15 +55,30 @@ _RUN_WORDS = frozenset("""CQ DE TU ES UR R K BK KN SK GM GA GE GN GL GB FB OM HR
 _RUN_FIGURES = frozenset("73 88 5NN 599 589 579 569 559 449 55N 57N 59N".split())
 
 
+_REPORTS = frozenset(f for f in _RUN_FIGURES if len(f) == 3)
+_RUN_TAIL = 3           # longest exchange taken after a report: a province, a zone, a serial number
+
+
 def run_together(word):
-    """True if `word` is wholly made of traffic words sent without a gap,
-    a greeting or a report among them (ES73DE, UR5NN, TU73)."""
-    def rest(i, figures):
-        if i == len(word):
+    """True if `word` is traffic words sent without a gap, a greeting or a report among them.
+
+    Either all of it is such words (ES73DE, UR5NN, TU73), or it is a report
+    with the exchange run on behind it, which can be anything: at the
+    start of the word (5NN4B), or after a word of two letters or more
+    and then short (TU5NNON). A single letter in front is not enough, since K5NNA is the
+    shape of a callsign.
+    """
+    def rest(i, figures, end):
+        if i == end:
             return figures
-        return any(word[i:j] in _RUN_FIGURES and rest(j, True) or word[i:j] in _RUN_WORDS and rest(j, figures)
-                   for j in range(i + 1, min(i + 4, len(word)) + 1))
-    return "/" not in word and rest(0, False)
+        return any(word[i:j] in _RUN_FIGURES and rest(j, True, end) or word[i:j] in _RUN_WORDS and rest(j, figures, end)
+                   for j in range(i + 1, min(i + 4, end) + 1))
+    if "/" in word:
+        return False
+    if rest(0, False, len(word)):
+        return True
+    return word[:3] in _REPORTS or any(word[i:i + 3] in _REPORTS and rest(0, True, i)
+                                       for i in range(max(2, len(word) - 3 - _RUN_TAIL), len(word) - 2))
 
 
 def read_master(path):

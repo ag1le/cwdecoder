@@ -40,6 +40,7 @@ def main():
     ap.add_argument("--nn", nargs="?", const="", metavar="NPZ", help="read machine-sent code with the trained network "
                     "(better through fading and on weak signals, about twice the work); NPZ is another network than the one supplied")
     ap.add_argument("--no-validation", action="store_true", help="print every callsign-shaped word")
+    ap.add_argument("--db", metavar="FILE", help="also add what was copied to this SQLite database (see cwdecoder/db.py)")
     args = ap.parse_args()
 
     validator = None
@@ -62,6 +63,16 @@ def main():
             print("    %7.1fs  %5.1f dB  %2.0f WPM  %s" % (t.start, t.snr_db, t.wpm, t.text))
     if not signals:
         print("no CW signals found")
+    if args.db:
+        from .db import Database
+        db = Database(args.db, validator)
+        session = db.session(args.lo, fs, source=os.path.abspath(args.wav), started=wavio.guess_start(args.wav),
+                             network=elements is not None)
+        db.write(session, [(s.freq + args.lo, [{"start": t.start, "end": t.end, "wpm": t.wpm, "snr": t.snr_db, "cost": t.cost,
+                                                "text": t.text, "times": t.word_starts} for t in s.transmissions])
+                           for s in signals])
+        db.end(session, None)
+        db.close()
 
 
 if __name__ == "__main__":

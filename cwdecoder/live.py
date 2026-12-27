@@ -17,6 +17,7 @@ started on to any of the public KiwiSDRs.
 import argparse
 import json
 import os
+import signal
 import struct
 import threading
 import time
@@ -55,6 +56,7 @@ SAVE_S = 300.0            # the last so many seconds of input are kept for the S
 USABLE = 5 / 6            # part of the sample rate that is passband: 10 kHz of 12 kHz
 CUT_START_S = 0.15        # a transmission this close to the start of the stream was already under way
 STITCH_S = 2.0            # a long transmission is re-read from this far into the window
+FINAL_S = 1.0             # a transmission that ended this long before the window is not changed any more
 PROFILES = 4              # keying profiles remembered per frequency
 RETRY_S, RETRY_MAX_S = 5.0, 60.0   # wait before connecting again, growing while a receiver keeps refusing
 
@@ -125,6 +127,9 @@ class Engine:
         self.tape = deque()                  # recent input as 16-bit I/Q blocks, for save()
         self.taped = 0                       # samples in it
         self.skip = 0                        # input samples still to drop
+        self.db = None                       # a database that the copy is also written to (see db.py) ...
+        self.receiver = None                 # ... the receiver's id in it, and the session's, once there is one
+        self.session = None
 
         # waterfall
         self.nfft = 1 << int(round(np.log2(fs / WATERFALL_BIN_HZ)))
@@ -203,6 +208,7 @@ class Engine:
             raise ValueError("%.2f kHz is outside the receiver's range" % khz)
         self.tuner(khz)
         with self.lock:
+            self.close_session()             # another dial frequency is another session
             self.lo = khz * 1000.0
             self.buf = np.zeros(0, np.complex64)
             self.pending = np.zeros(0, np.complex64)
@@ -272,12 +278,17 @@ class Engine:
                     if not words:
                         continue
                 txs.append({"start": t0 + t.start, "end": t0 + t.end, "wpm": round(t.wpm), "snr": round(t.snr_db, 1),
-                            "text": " ".join(words), "times": times, "profile": t.profile})
+                            "text": " ".join(words), "times": times, "profile": t.profile, "cost": t.cost})
             fresh.append((s.freq, txs))
         with self.lock:
             if generation != self.generation:         # the dial moved while this was being decoded
                 return
             self._merge(fresh, t0)
+            if self.db is not None:
+                try:
+                    self._record(t0)
+                except Exception as e:                # the page goes on without the database
+                    print("database:", repr(e), flush=True)
             self.decode_s = time.time() - started
 
     def _hints(self):
@@ -329,6 +340,40 @@ class Engine:
         for tr in self.tracks:
             tr["tx"] = [t for t in tr["tx"] if t["end"] > now - self.history_s]
         self.tracks = [tr for tr in self.tracks if tr["tx"]]
+
+    def _record(self, t0):
+        """Write what this pass copied to the database: called with the lock held.
+
+        A transmission that ended before the window is not read again and
+        is written once, as final. The others are written as they stand and
+        replaced on the next pass.
+        """
+        if self.session is None:
+            self.session = self.db.session(self.lo, self.fs, self.receiver, started=self.epoch,
+                                           network=self.elements is not None)
+        done, going = [], []
+        for tr in self.tracks:
+            freq = self.lo + tr["freq"]
+            old = [t for t in tr["tx"] if t["end"] < t0 - FINAL_S and not t.get("written")]
+            if old:
+                done.append((freq, old))
+            now = [t for t in tr["tx"] if t["end"] >= t0 - FINAL_S]
+            if now:
+                going.append((freq, now))
+        self.db.write(self.session, done, final=True)
+        for _, txs in done:
+            for t in txs:
+                t["written"] = True
+        self.db.write(self.session, going, final=False)
+
+    def close_session(self):
+        """The listening that the database has as one session is over. Called with the lock held, or at the end."""
+        if self.db is not None and self.session is not None:
+            try:
+                self.db.end(self.session, self.epoch + self.total / self.fs)
+            except Exception as e:
+                print("database:", repr(e), flush=True)
+        self.session = None
 
     # ----- output -----
 
@@ -491,8 +536,12 @@ class Hub:
     `boot` time and loads itself again.
     """
 
-    def __init__(self, engine, source, validator=None, window_s=45.0, password="", gain=70, save_dir="captures", auto_gain=True):
+    def __init__(self, engine, source, validator=None, window_s=45.0, password="", gain=70, save_dir="captures", auto_gain=True,
+                 db=None):
         self.engine, self.source, self.validator, self.window_s = engine, source, validator, window_s
+        self.db = db                           # the copy also goes to this database (see db.py)
+        if db is not None:
+            engine.db, engine.receiver = db, db.receiver(source.description, getattr(source, "host", None), getattr(source, "port", None))
         self.save_dir = save_dir
         self.gain = gain
         self.auto = auto_gain                  # the gain follows the input; setting it by hand ends that
@@ -515,6 +564,8 @@ class Hub:
     def _locate(self):
         try:
             self.position = receivers._position(receivers.status(*self.home[:2]).get("gps"))
+            if self.db is not None and self.position:
+                self.db.receiver("KiwiSDR %s:%d" % self.home[:2], *self.home[:2], position=self.position)
         except Exception:
             pass                               # distances are then left out
 
@@ -596,7 +647,7 @@ class Hub:
             raise ValueError("a recording is playing; start with --host to choose receivers")
         with self.switching:
             if (host, port) == self.home[:2]:
-                name, password = None, self.home[2]
+                name, password, entry = None, self.home[2], None
             else:
                 entry = self.directory.find(host, port)   # only receivers that are on the public list
                 if entry is None:
@@ -617,7 +668,13 @@ class Hub:
             engine = Engine(fs, old.lo, passband(fs), self.validator, self.window_s)
             engine.elements = old.elements
             engine.tuner = source.retune
+            if self.db is not None:
+                entry = entry or {}
+                engine.db, engine.receiver = self.db, self.db.receiver(
+                    source.description, host, port, entry.get("loc"), entry.get("antenna"), entry.get("position"))
             previous, self.source, self.name, self.engine = self.source, source, name, engine
+            with old.lock:
+                old.close_session()
             previous.close()                             # frees its channel for other listeners
             threading.Thread(target=run_input, args=(self, engine, source), daemon=True).start()
             print("now listening on", source.description, flush=True)
@@ -760,6 +817,7 @@ def main():
     ap.add_argument("--save-dir", default="captures", help="where the Save button writes recordings")
     ap.add_argument("--nn", nargs="?", const="", metavar="NPZ", help="read machine-sent code with the trained network "
                     "(better through fading and on weak signals, about twice the work); NPZ is another network than the one supplied")
+    ap.add_argument("--db", metavar="FILE", help="also write what is copied to this SQLite database (see cwdecoder/db.py)")
     ap.add_argument("--no-open", action="store_true")
     args = ap.parse_args()
 
@@ -778,7 +836,11 @@ def main():
     if args.nn is not None:
         from .elements import Elements
         engine.elements = Elements.load(args.nn)
-    hub = Hub(engine, source, validator, args.window, args.password, args.gain, args.save_dir, not args.fixed_gain)
+    db = None
+    if args.db:
+        from .db import Database
+        db = Database(args.db, validator)
+    hub = Hub(engine, source, validator, args.window, args.password, args.gain, args.save_dir, not args.fixed_gain, db)
     hub.start()
     threading.Thread(target=run_decoder, args=(hub, args.interval), daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", args.http_port), make_handler(hub))
@@ -786,10 +848,19 @@ def main():
     print("live view at", url, "(Ctrl-C to stop)", flush=True)
     if not args.no_open:
         webbrowser.open(url)
+
+    def stop(*_):                            # being told to end is handled as Ctrl-C is: the database is closed properly
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    if db is not None:
+        with hub.engine.lock:
+            hub.engine.close_session()
+            hub.engine.db = None             # a pass that is still running writes no more
+        db.close()
 
 
 if __name__ == "__main__":

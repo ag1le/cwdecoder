@@ -1,4 +1,5 @@
 """WAV input helpers."""
+import calendar
 import os
 import re
 import struct
@@ -64,3 +65,17 @@ def guess_lo(path):
         return float(m.group(1)) * 1000.0
     m = re.match(r"\d{8}T\d{6}Z_(\d{4,8})_", name)          # kiwirecorder: hertz
     return float(m.group(1)) if m else 0.0
+
+
+def guess_start(path):
+    """When a recording began, in seconds since 1970 (UTC), from a KiwiSDR-style file name, or None.
+
+    Examples: w1aw80_2026-12-24T21_58_00Z_3580.50_iq.wav, 20260624T000110Z_7047500_w1njc_40m_iq.wav
+    """
+    m = re.search(r"(?<!\d)(\d{4})-?(\d{2})-?(\d{2})T(\d{2})_?(\d{2})_?(\d{2})Z", os.path.basename(path))
+    if not m:
+        return None
+    try:
+        return float(calendar.timegm(tuple(int(g) for g in m.groups()) + (0, 0, 0)))
+    except (ValueError, OverflowError):
+        return None

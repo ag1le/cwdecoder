@@ -281,6 +281,28 @@ def same_station(a, b):
     return _edit_distance(ma, mb) <= SAME_CALL_RATIO * min(len(ma), len(mb))
 
 
+AKIN_RATIO = 0.3         # Morse edit distance of a loose misreading, as a fraction of the shorter call:
+                         # one pair in 25 of unrelated callsigns is this close, and one in four at 0.45
+AKIN_SHARED = 2          # characters that a piece of a callsign has in common with it, at either end
+
+
+def akin(reading, call):
+    """True if `reading` may be a poor copy of `call`: too far for same_station, and not by chance.
+
+    Either it is a piece of it, shorter and beginning or ending as it does
+    (W9E or 9RNY of W9RNY), or the two are loosely alike in Morse (VE3FZ and
+    VE3MM). Some callsigns are akin to each other by chance, so this says something
+    only where there is another reason to expect `call`: on the frequency
+    where that station has been calling over and over.
+    """
+    if same_station(reading, call):
+        return True
+    if len(reading) < len(call) and (reading[:AKIN_SHARED] == call[:AKIN_SHARED] or reading[-AKIN_SHARED:] == call[-AKIN_SHARED:]):
+        return True
+    ma, mb = _morse(reading), _morse(call)
+    return _edit_distance(ma, mb) <= AKIN_RATIO * min(len(ma), len(mb))
+
+
 def elect(calls, validator=None, level=None, min_count=1):
     """Merge different readings of the same callsign and pick the best one.
 

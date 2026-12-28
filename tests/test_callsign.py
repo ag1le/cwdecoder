@@ -69,6 +69,14 @@ from cwdecoder import elect  # noqa: E402
 from cwdecoder.callsign import same_station  # noqa: E402
 
 
+def test_a_poor_copy_is_akin_to_the_callsign():
+    from cwdecoder.callsign import akin
+    assert akin("W9E", "W9RNY") and akin("9RNY", "W9RNY")       # a piece of it, from either end
+    assert akin("VE3FZ", "VE3MM") and not same_station("VE3FZ", "VE3MM")     # loosely alike in Morse
+    assert not akin("D6T", "WN4AFP") and not akin("K1ABC", "W9RNY")
+    assert not akin("W9RNY", "W9E")                             # the longer one is not a piece of the shorter
+
+
 def test_same_station_compares_morse_not_letters():
     assert same_station("WG4S", "WG4V")          # one extra dash
     assert same_station("N7US", "N7UEE")         # S split into E E

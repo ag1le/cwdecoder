@@ -242,6 +242,14 @@ sqlite3 -column log.sqlite "SELECT call, khz, count(*), max(utc) FROM heard
 sqlite3 log.sqlite "SELECT DISTINCT utc, khz, text FROM heard WHERE call = 'W1AW'"
 ```
 
+A callsign is not always copied the same way. The readings on one
+frequency are put to a vote, and one that lost counts as the one that won:
+`copied` in `heard` is what was read and `call` what it counts as. A
+station that has called CQ on a frequency over and over has that
+frequency, and a callsign copied calling CQ there once or twice counts as
+its callsign too if it could be a poor copy of it, such as a piece
+(`W9E` of `W9RNY`). A station that answers is left as it is.
+
 The live view writes while it runs, and other programs can read the file
 meanwhile. Its latest transmissions are still being read again on every
 pass: they have `final` = 0 and are replaced until they have left the
@@ -273,8 +281,9 @@ far away spots many stations that cannot be heard here.
 
 One day of 40 m during a contest (20 hours, a vertical antenna near
 Boston, with `--nn`) gave this. Of the sightings of stations calling CQ,
-about 97 % were of a callsign the network had on that frequency; the rest
-were mostly single misreads beside the right callsign. The speed agreed
+96 % were of a callsign the network had on that frequency, and 2 % of one
+where it had another (91 callsigns, mostly copied once; before poor copies
+were counted as the station that has the frequency there were 180). The speed agreed
 with the skimmers' (median difference 0 WPM). Of the stations that
 three skimmers in New Hampshire spotted, the database had 91 % of those
 they heard at 20 dB or more and about half of those at 10 to 20 dB. A

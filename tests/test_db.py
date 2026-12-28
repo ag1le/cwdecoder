@@ -153,6 +153,32 @@ def test_the_reading_can_be_made_again_from_the_text(tmp_path):
         Database(other)
 
 
+def test_a_poor_copy_of_the_callsign_that_has_the_frequency_counts_as_it():
+    db = Database(":memory:")
+    session = db.session(0.0, FS)
+    cqs = [tx(10 * i, 10 * i + 5, "CQ TEST W9RNY") for i in range(6)]
+    db.write(session, [(700.0, cqs)])
+    db.write(session, [(700.0, [tx(60, 65, "CQ TEST W9E"), tx(70, 75, "W9E 5NN"), tx(80, 85, "CQ TEST D6T")])])
+    assert rows(db, "SELECT copied, call, role FROM heard WHERE transmission_id > 6 ORDER BY transmission_id") == [
+        ("W9E", "W9RNY", "cq"),         # a piece of the callsign, calling CQ where W9RNY does
+        ("W9E", "W9E", "other"),        # a station that answers is left as it is
+        ("D6T", "D6T", "cq")]           # nothing like the callsign
+    # another station on another frequency is not touched, nor one that calls CQ as often
+    db.write(session, [(1700.0, [tx(90, 95, "CQ TEST W9E")])])
+    assert rows(db, "SELECT call FROM heard WHERE khz = 1.7") == [("W9E",)]
+    db.write(session, [(700.0, [tx(100 + 10 * i, 105 + 10 * i, "CQ TEST W9E") for i in range(3)])])
+    assert rows(db, "SELECT DISTINCT call FROM heard WHERE copied = 'W9E' AND role = 'cq' AND khz = 0.7") == [("W9E",)]
+
+
+def test_an_earlier_sighting_is_set_right_by_what_is_copied_later():
+    db = Database(":memory:")
+    session = db.session(0.0, FS)
+    db.write(session, [(700.0, [tx(0, 5, "CQ DE KD2HI")])])
+    assert rows(db, "SELECT call FROM heard") == [("KD2HI",)]
+    db.write(session, [(700.0, [tx(10 * i, 10 * i + 5, "CQ DE KD2HE") for i in range(1, 4)])])
+    assert rows(db, "SELECT copied, call FROM heard ORDER BY transmission_id") == [("KD2HI", "KD2HE")] + [("KD2HE", "KD2HE")] * 3
+
+
 def test_reading_again_takes_apart_words_that_were_sent_as_one():
     db = Database(":memory:")
     session = db.session(0.0, FS)

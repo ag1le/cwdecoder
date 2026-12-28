@@ -32,9 +32,10 @@ import os
 import re
 import sqlite3
 import threading
+from collections import Counter
 
 from . import english
-from .callsign import Status, elect, run_together, same_station
+from .callsign import Status, akin, elect, run_together, same_station
 from .lexicon import CALL_RE, DEFAULT
 
 VERSION = 1
@@ -137,6 +138,9 @@ REACH = 3               # words between a CQ and the callsign it is for: CQ RAC 
 REPORT_RE = re.compile(r"[1-5][1-9N][9N]")
 SAME_FREQ_HZ = 45.0      # callsigns are counted together on frequencies closer than this ...
 VOTE_S = 900.0           # ... and no further apart in time than this
+OWNER_MIN = 5            # CQs of one station in that time make the frequency its own ...
+OWNER_SHARE = 0.8        # ... if they are this part of the CQs of all that call there more than a few times
+OWNER_FEW = 2            # a callsign with no more CQs than this there may be a misreading of the owner's
 
 
 def kind(word, validator=None):
@@ -298,36 +302,77 @@ class Database:
                     self._read(tid, t["text"], t.get("times"), taken)
 
     def _taken(self, session, freq, txs, settled=True):
-        """{reading: callsign it counts as} for the callsigns in `txs`, transmissions on one frequency.
+        """What the callsigns in `txs`, transmissions on one frequency, count as: ({reading: callsign}, {reading: callsign}).
 
         Readings of a callsign differ: N7US is copied as N7UEE once in a
         while. Every reading in `txs`, and those of the session's earlier
         transmissions on the frequency, go to the vote of callsign.py, and a
-        reading that lost counts as the one that won. `settled` leaves out
-        earlier transmissions that are not final: when a live decoder writes,
-        those are older readings of the very transmissions in `txs`.
+        reading that lost counts as the one that won: that is the first of
+        the two. `settled` leaves out earlier transmissions that are not
+        final: when a live decoder writes, those are older readings of the
+        very transmissions in `txs`.
+
+        The second is for a callsign where it is copied calling CQ. A
+        station that has the frequency calls CQ there over and over, and a
+        callsign copied calling CQ there once or twice among those is a poor
+        copy of its callsign far more often than another station: it counts
+        as the owner's if it may be one (see callsign.akin), which is looser
+        than the vote and holds between two known callsigns too. A station
+        that answers is not touched: it has every right to be there.
+
+        Earlier sightings on the frequency are set right by what is known
+        now: a reading that has lost since, or a callsign that has turned out
+        to be the owner's.
         """
-        copies = [(w, t.get("snr") or 0.0) for t in txs for w in t["text"].split(" ") if is_call(w, self.validator)]
+        copies = []
+        for t in txs:
+            words = t["text"].split(" ") if t["text"] else []
+            copies += [(words[i], t.get("snr") or 0.0, role) for i, role in roles(words, self.validator).items()]
         if not copies:
-            return {}
+            return {}, {}
+        window = (session, freq - SAME_FREQ_HZ, freq + SAME_FREQ_HZ, min(t["start"] for t in txs) - VOTE_S, int(settled))
+        inside = "SELECT id FROM transmission WHERE session_id = ? AND freq_hz BETWEEN ? AND ? AND start_s > ? AND final >= ?"
         copies += self.con.execute(
-            "SELECT c.call, coalesce(t.snr_db, 0) FROM sighting g JOIN transmission t ON t.id = g.transmission_id "
+            "SELECT c.call, coalesce(t.snr_db, 0), g.role FROM sighting g JOIN transmission t ON t.id = g.transmission_id "
             "JOIN callsign c ON c.id = g.callsign_id WHERE t.session_id = ? AND t.freq_hz BETWEEN ? AND ? "
-            "AND t.start_s > ? AND t.final >= ?",
-            (session, freq - SAME_FREQ_HZ, freq + SAME_FREQ_HZ, min(t["start"] for t in txs) - VOTE_S, int(settled))).fetchall()
-        return {reading: e.call for e in elect(copies, self.validator, level="minimal") for reading in e.variants}
+            "AND t.start_s > ? AND t.final >= ?", window).fetchall()
+        elected = elect([(c, q) for c, q, _ in copies], self.validator, level="minimal")
+        taken = {reading: e.call for e in elected for reading in e.variants}
+        cqs = Counter(taken.get(c, c) for c, _, role in copies if role == "cq")
+        owned = {}
+        if cqs:
+            owner, n = cqs.most_common(1)[0]
+            # callsigns with a few CQs are the ones in question: they do not make the owner less of one
+            if n >= OWNER_MIN and n >= OWNER_SHARE * sum(m for m in cqs.values() if m > OWNER_FEW):
+                poor = {c for c, m in cqs.items() if c != owner and m <= OWNER_FEW and akin(c, owner)}
+                owned = {c: owner for c, _, role in copies if role == "cq" and taken.get(c, c) in poor}
+        # a callsign that has no row yet has no earlier sightings either
+        for e in elected:
+            if e.call in self._calls:
+                self.con.execute("UPDATE sighting SET taken_as = NULL WHERE callsign_id = ? AND taken_as IS NOT NULL "
+                                 "AND transmission_id IN (%s)" % inside, (self._calls[e.call],) + window)
+        for role, counts in (("", taken), ("AND role = 'cq' ", owned)):
+            for reading, call in counts.items():
+                if reading in self._calls:
+                    self.con.execute("UPDATE sighting SET taken_as = ? WHERE callsign_id = ? %sAND taken_as IS NOT ? "
+                                     "AND transmission_id IN (%s)" % (role, inside),
+                                     (self._call(call), self._calls[reading], self._call(call)) + window)
+        return taken, owned
 
     def _read(self, tid, text, times, taken):
-        """Fill in the words and the callsigns of the transmission `tid`."""
+        """Fill in the words and the callsigns of the transmission `tid`; `taken` is what _taken gave."""
+        taken, owned = taken
         words = text.split(" ") if text else []
         if not times or len(times) != len(words):
             times = [None] * len(words)
         self.con.executemany("INSERT INTO token (transmission_id, position, text, kind, start_s) VALUES (?, ?, ?, ?, ?)",
                              [(tid, i, w, kind(w, self.validator), s) for i, (w, s) in enumerate(zip(words, times))])
+        rows = []
+        for i, role in roles(words, self.validator).items():
+            call = owned[words[i]] if role == "cq" and words[i] in owned else taken.get(words[i])
+            rows.append((tid, i, self._call(words[i]), self._call(call) if call and call != words[i] else None, role))
         self.con.executemany(
-            "INSERT INTO sighting (transmission_id, position, callsign_id, taken_as, role) VALUES (?, ?, ?, ?, ?)",
-            [(tid, i, self._call(words[i]), self._call(taken[words[i]]) if words[i] in taken else None, role)
-             for i, role in roles(words, self.validator).items()])
+            "INSERT INTO sighting (transmission_id, position, callsign_id, taken_as, role) VALUES (?, ?, ?, ?, ?)", rows)
 
     def _call(self, call):
         """Id of a callsign, which is added if it is new."""

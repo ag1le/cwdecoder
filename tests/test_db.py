@@ -153,6 +153,17 @@ def test_the_reading_can_be_made_again_from_the_text(tmp_path):
         Database(other)
 
 
+def test_reading_again_takes_apart_words_that_were_sent_as_one():
+    db = Database(":memory:")
+    session = db.session(0.0, FS)
+    db.write(session, [(700.0, [tx(0, 5, "CQRACKA8JBK"), tx(8, 12, "K2NV TU 5NN")])])
+    assert rows(db, "SELECT call FROM heard") == [("K2NV",)]
+    assert db.reread() == 2
+    assert rows(db, "SELECT text FROM transmission ORDER BY id") == [("CQ RAC KA8JBK",), ("K2NV TU 5NN",)]
+    assert rows(db, "SELECT call, role FROM heard ORDER BY transmission_id") == [("KA8JBK", "cq"), ("K2NV", "other")]
+    assert rows(db, "SELECT position, text FROM token WHERE transmission_id = 1 ORDER BY 1") == [(0, "CQ"), (1, "RAC"), (2, "KA8JBK")]
+
+
 def test_the_start_of_a_recording_is_read_from_its_name():
     assert wavio.guess_start("captures/w1aw80_2026-12-31T22_00_05Z_3580.50_iq.wav") == 1798754405.0
     assert wavio.guess_start("20261231T220005Z_7047500_w1njc_40m_iq.wav") == 1798754405.0

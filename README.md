@@ -235,8 +235,41 @@ meanwhile. Its latest transmissions are still being read again on every
 pass: they have `final` = 0 and are replaced until they have left the
 45 seconds that are decoded again. `python -m cwdecoder.db log.sqlite`
 says what a file holds, and with `--reread` makes the words and sightings
-again from the text, after a change to the rules or the callsign data. The tables are
-described at the top of `cwdecoder/db.py`.
+again from the text, after a change to the rules or the callsign data;
+words that were sent as one and are now taken apart are divided in the
+stored text too. The tables are described at the top of `cwdecoder/db.py`.
+
+#### Checked against the Reverse Beacon Network
+
+The skimmers of the [Reverse Beacon Network](https://www.reversebeacon.net/)
+spot every station they hear calling CQ, and the spots of each day can be
+had as one file (Raw data on their site). `tools/rbn.py`, which is in the
+repository and not in the installed package, compares a database with
+them:
+
+```sh
+.venv/bin/python tools/rbn.py log.sqlite 20261227.zip
+```
+
+It answers two questions. Are the callsigns right: each callsign of the
+database is looked for among the spots, on its frequency and around its
+time. And what was missed: each station that nearby skimmers spotted
+inside the passband while the database was listening is looked for in the
+database, by signal strength. The skimmers are chosen as the three whose
+stations are most nearly the ones copied (`--spotters` names others); one
+far away spots many stations that cannot be heard here.
+
+One day of 40 m during a contest (20 hours, a vertical antenna near
+Boston, with `--nn`) gave this. Of the sightings of stations calling CQ,
+about 97 % were of a callsign the network had on that frequency; the rest
+were mostly single misreads beside the right callsign. The speed agreed
+with the skimmers' (median difference 0 WPM). Of the stations that
+three skimmers in New Hampshire spotted, the database had 91 % of those
+they heard at 20 dB or more and about half of those at 10 to 20 dB. A
+skimmer's dB is measured in a much narrower bandwidth than the 2500 Hz
+used here, so its 30 dB is a moderate signal, not a strong one. Neither
+figure is exact: a skimmer spots only stations calling CQ, and misreads
+callsigns too.
 
 ### Options
 
@@ -308,7 +341,9 @@ Run any of the commands with `-h` for the full list.
    is not a Morse character is cut at its widest gap, which recovers letters
    an operator ran together. Procedural words sent
    without a gap (`CQCQ DEK2P`) are separated, and so is a contest
-   exchange run together (`TU5NNON` is `TU 5NN ON`).
+   exchange run together (`TU5NNON` is `TU 5NN ON`) and a CQ sent as one
+   word with the contest and the callsign (`CQRACKA8JBK` is
+   `CQ RAC KA8JBK`).
 9. **Doubtful elements.** A mark close to the boundary between dot and dash,
    or a space close to the boundary between letter and word space, could be
    either. Each gets a cost for being read the other way: its distance from
@@ -418,6 +453,7 @@ tools/record.py  records I/Q from a KiwiSDR, at once or at a set time
 tools/bulletins.py   rebuilds the W1AW bulletin transcripts from the ARRL's pages
 tools/snr2013.py     the fldigi noise test of January 2013, repeated on this decoder
 tools/simfade.py     compares the decoder's errors on simulated fading with those on a recording
+tools/rbn.py         checks a database written with --db against the spots of the Reverse Beacon Network
 nn/              training of the element network: examples, model, training, export (needs PyTorch; NOTES.md: what was tried)
 nn/planted.py    the decoder's errors on known text planted in recordings, with and without the network (no PyTorch)
 trainer/         a practice page for single characters (open reflex.html in a browser)

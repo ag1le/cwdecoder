@@ -95,6 +95,13 @@ def test_glued_procedural_words_are_split():
     assert split_glued("VE3MM TU5NNON") == "VE3MM TU 5NN ON"        # a report with the province run on
     assert split_glued("5NNQC TU5NN 5NNT TU5NNT") == "5NN QC TU 5NN 5NNT TU 5NNT"
     assert split_glued("DE1 CQD DEAR TUNE") == "DE1 CQD DEAR TUNE"   # ordinary words are left alone
+    # a CQ sent as one word with what it is for and the callsign
+    assert split_glued("CQRACKA8JBK CQSSTW0GAS") == "CQ RAC KA8JBK CQ SST W0GAS"
+    assert split_glued("CQRACDEVE3RHQVE3RHQK") == "CQ RAC DE VE3RHQ VE3RHQ K"
+    assert split_glued("CQNSTWA8RCNWA8RCNK DEK8YK8YK") == "CQ NST WA8RCN WA8RCN K DE K8Y K8Y K"   # a callsign sent twice
+    assert split_glued("CQRAXKA8JBK CQRACK") == "CQRAXKA8JBK CQRACK"            # RAX is not known, nor is the callsign,
+    assert split_glued("CQRAXKA8JBK", calls={"KA8JBK"}) == "CQ RAX KA8JBK"      # unless it is
+    assert split_glued("5NN5NN TUTU 599599 HIHI") == "5NN5NN TUTU 599599 HIHI"
     # a sign-off sent as one word
     assert split_glued("INA LILWHILEHEEBTUWB0GKHDEK4UX") == "INA LILWHILEHEEBTU WB0GKH DE K4UX"
     assert split_glued("TUK6XKDEK4WJ K") == "TU K6XK DE K4WJ K"

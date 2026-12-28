@@ -1096,7 +1096,41 @@ def is_readable(text, cost, snr_db, unknown=None, min_snr_db=MIN_SNR_DB):
 _GLUE_PREFIXES = ("CQ", "DE", "TU")
 _GLUE_ENDS = ("TU", "BT", "BK", "ES", "73", "CQ")       # what often stands right before a callsign
 _REPORTS = ("5NN", "599")
-_GLUE_WORDS = {"CQ", "DE", "TEST", "SST", "SES", "DX", "POTA", "SOTA", "SKCC", "CWT", "FD"}
+_GLUE_WORDS = {"CQ", "DE", "TEST", "SST", "SES", "DX", "POTA", "SOTA", "SKCC", "CWT", "FD", "RAC", "NA", "WW", "WPX",
+               "SS", "QRP", "MST"}
+_TWICE_RE = re.compile(r"(.{3,}?)\1(K?)")
+
+
+def _twice(word):
+    """The parts of a callsign sent twice as one word, with the K that may end it (K8YK8YK), or None."""
+    m = _TWICE_RE.fullmatch(word)
+    if m and CALL_RE.fullmatch(m[1]) and any(c.isalpha() for c in m[1]) and m[1][:3] not in _REPORTS:
+        return [m[1], m[1]] + ([m[2]] if m[2] else [])
+    return None
+
+
+def _cq_run(rest, calls=()):
+    """The parts of what follows a CQ sent as one word with it (RACKA8JBK of CQRACKA8JBK), or None.
+
+    That is what the CQ is for (RAC, TEST), a DE or both, and then the
+    callsign, once or twice. A word that is not known as such is taken for
+    what the CQ is for only where the callsign is known or is there twice.
+    """
+    for n in sorted(range(0, 5), key=lambda n: (rest[:n] not in _GLUE_WORDS, -n)):
+        name, tail = rest[:n], rest[n:]
+        if n == 1 or not (name.isalpha() or not name):
+            continue
+        lead = [name] if name else []
+        if tail[:2] == "DE" and len(tail) > 5:
+            lead, tail = lead + ["DE"], tail[2:]
+        if not lead:
+            continue
+        twice = _twice(tail)
+        if twice:
+            return lead + twice
+        if CALL_RE.fullmatch(tail) and (name in _GLUE_WORDS or tail in calls or (not name and lead)):
+            return lead + [tail]
+    return None
 
 
 def _sign_off(word, calls=()):
@@ -1138,7 +1172,10 @@ def split_glued(text, times=None, calls=()):
     Many operators run CQ, DE and the callsign together (CQCQ DEK2P). A
     leading CQ, DE or TU is split off when what follows is another such
     word or is shaped like a callsign, and so is a sign-off at the end of
-    a word (see _sign_off; `calls` are the callsigns known). A state or
+    a word (see _sign_off; `calls` are the callsigns known). A CQ sent as
+    one word with what it is for and the callsign is taken apart
+    (CQRACKA8JBK is CQ RAC KA8JBK), and so is a callsign sent twice as
+    one word (DEK8YK8YK is DE K8Y K8Y K). A state or
     province sent straight after a call area is split off too (W1AW/5LA
     is W1AW/5 in Louisiana), or straight after a report, with the TU in
     front of that (TU5NNON is TU 5NN ON). With `times`
@@ -1150,6 +1187,11 @@ def split_glued(text, times=None, calls=()):
         first = len(out)
         while len(word) > 2 and word[:2] in _GLUE_PREFIXES:
             rest = word[2:]
+            run = _cq_run(rest, calls) if word[:2] == "CQ" else _twice(rest) if word[:2] == "DE" else None
+            if run and not CALL_RE.fullmatch(rest):
+                out += [word[:2]] + run[:-1]
+                word = run[-1]
+                break
             if not (rest in _GLUE_WORDS or CALL_RE.fullmatch(rest)
                     or (rest[:2] in _GLUE_PREFIXES and len(rest) > 2)
                     or (word[:2] == "TU" and rest[:3] in _REPORTS)):
@@ -1162,6 +1204,8 @@ def split_glued(text, times=None, calls=()):
                 out += [m[1], m[2]]
             elif part[:3] in _REPORTS and part[3:] in _STATES:
                 out += [part[:3], part[3:]]
+            elif _twice(part):
+                out += _twice(part)
             else:
                 out.append(part)
         if times is not None:

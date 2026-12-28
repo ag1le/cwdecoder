@@ -342,12 +342,14 @@ class Database:
         """Make the words, callsigns and sightings again from the text of every transmission.
 
         For after a change to the rules that read them, or to the callsign
-        data: the transmissions themselves are left as they are. Returns how
-        many there are. The vote on a callsign is then among the readings up
+        data. Of the transmissions themselves only the division into words
+        can change, where words that were sent as one are now taken apart
+        (see decoder.split_glued). Returns how many there are. The vote on a callsign is then among the readings up
         to each transmission, not the later ones that were written with it.
         The callsigns keep their rows, so that a live decoder that is writing
         to the same file can go on using the ids it knows.
         """
+        from .decoder import split_glued
         with self.lock, self.con:
             times = {}
             for tid, s in self.con.execute("SELECT transmission_id, start_s FROM token ORDER BY transmission_id, position"):
@@ -358,8 +360,14 @@ class Database:
             rows = self.con.execute("SELECT id, session_id, freq_hz, start_s, snr_db, text FROM transmission "
                                     "ORDER BY session_id, start_s").fetchall()
             for tid, session, freq, start, snr, text in rows:
+                n = len(text.split(" "))
+                when = times.get(tid) or []
+                apart, when = split_glued(text, when if len(when) == n else [None] * n)
+                if apart != text:
+                    text = apart
+                    self.con.execute("UPDATE transmission SET text = ? WHERE id = ?", (text, tid))
                 t = {"start": start, "snr": snr, "text": text}
-                self._read(tid, text, times.get(tid), self._taken(session, freq, [t], settled=False))
+                self._read(tid, text, when, self._taken(session, freq, [t], settled=False))
         return len(rows)
 
 

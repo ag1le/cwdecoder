@@ -28,13 +28,25 @@ about the rest by not showing them. Known weak points are listed under
 
 ## Setup
 
+On a Mac, with [Homebrew](https://brew.sh/):
+
+```sh
+brew install pipx
+pipx install cwdecoder
+pipx ensurepath        # once, then open a new terminal
+```
+
+A Mac has no `pip` command of its own, and Homebrew's Python does not let
+`pip3` install into it; `pipx` gives the program an environment to itself.
+On Linux and Windows, or inside a virtual environment:
+
 ```sh
 pip install cwdecoder
 ```
 
-or, to have it as a program of its own, `pipx install cwdecoder`. It needs
-Python 3.10 or newer, and brings NumPy, SciPy and websocket-client with it.
-That gives five commands:
+It needs Python 3.10 or newer (the `python3` that comes with macOS is
+older), and brings NumPy, SciPy and websocket-client with it. That gives
+five commands:
 
 | Command | Same as | What it does |
 | --- | --- | --- |

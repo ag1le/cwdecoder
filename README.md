@@ -515,11 +515,14 @@ list has never seen will be smaller.
 
 A third table has machine keying that fades by 10 dB three times a second,
 so that part of every dash is well below the rest of it. With a strong
-signal (20 dB) that is copied without error at every speed from 12 to
-50 WPM; at 10 dB, 0 to 1% at 12 and 20 WPM, 35% at 30, 14% at 40 and 4%
-at 50; at 5 dB only 12 WPM is copied (1%). Following the fades that far
-down costs a steady signal a little: at 5 dB two cells of the first table
-show 0.4% and 1.6% where there were no errors before.
+signal (20 dB) that is copied with 0 to 1% errors at every speed from 12
+to 50 WPM; at 10 dB, 0 to 0.4% at 12 and 20 WPM, 23% at 30, 4% at 40 and
+at 50; at 5 dB, 1% at 12 WPM and 18% at 20. The lower thresholds that
+measured fading brings (step 6) took the 10 dB figures at 30 and 40 WPM
+down from 35% and 14%, and put a character or two in error at 20 dB,
+where there were none. Following the fades that far down costs a steady
+signal a little as well: at 5 dB two cells of the first table show 0.4%
+and 1.6% where there were no errors before.
 
 These are synthetic results: made-up text, keyed by `synth.py`.
 

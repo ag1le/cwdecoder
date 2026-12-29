@@ -569,3 +569,17 @@ def test_sound_words_that_are_in_no_list_are_left_alone_in_fading():
     words = "THE WEATHER WAS GOOD A CORONAL MASS EJECTION CAME BEFORE THE EVENING GPS QTHR".split()
     lens, vals, deep = _faded(words, 0.067, {})
     assert decode_runs(lens, vals, None, Lexicon(), deep=deep) == " ".join(words)
+
+
+def test_a_faint_dot_that_the_network_finds_alone_in_a_pause_is_not_taken():
+    from cwdecoder.decoder import _sent
+    # steps: a dash, a dot, then a dot alone in a pause, then a dot and a dash; 8 steps to the unit
+    found = [(0, 24, True), (32, 8, False), (120, 8, False), (200, 8, False), (216, 24, True)]
+    noise = [1.0] * 5
+    assert _sent(found, [20.0, 18.0, 2.0, 19.0, 21.0], noise) == [True, True, False, True, True]
+    # as strong as the rest, or with everything around it as weak, it stays
+    assert all(_sent(found, [20.0, 18.0, 15.0, 19.0, 21.0], noise))
+    assert all(_sent(found, [3.0, 2.5, 2.0, 2.6, 3.1], noise))
+    # and so does a faint dot that is part of a letter: only what stands alone is in doubt
+    inside = [(0, 24, True), (32, 8, False), (48, 8, False), (64, 8, False), (80, 24, True)]
+    assert all(_sent(inside, [20.0, 18.0, 2.0, 19.0, 21.0], noise))

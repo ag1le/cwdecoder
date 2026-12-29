@@ -438,6 +438,14 @@ the thresholds. Where both readings exist and the thresholds' words are
 clearly the more plausible ones, those words are taken. With the network,
 transmissions are reported down to −13 dB in place of −8 dB.
 
+In a pause the network now and then takes a bump of the noise for a dot,
+and an `E` stands where nothing was sent (`= WEEKLY` came out as
+`=E WEEKLY`). A dot that was sent is about as strong as the marks around
+it. One that stands alone, under 2.8 times the noise and under 35% of its
+neighbours, is left out; dots inside a letter and dashes are not touched.
+Where the network's reading of a piece does not pass the readability
+check, the thresholds' reading is tried before the piece is given up.
+
 The network was trained on simulated signals only (`nn/`): random text at
 10 to 45 WPM, from −12 to 48 dB, through simulated fading of several
 kinds, with static, a carrier nearby or a neighbouring station on some of
@@ -676,28 +684,30 @@ The same recordings and transcripts, read with `--nn`:
 
 | Set | Sent | Thresholds | Network |
 | --- | --- | --- | --- |
-| W1AW bulletins, June 2026, 40 m, four receivers (the table above) | 40 666 | 726 (1.79%) | 297 (0.73%) |
-| W1AW bulletins and practice runs, December 21 and 22, 2026, 80 m and 40 m, one receiver | 20 123 | 256 (1.27%) | 119 (0.59%) |
-| W1AW bulletin, December 28 and 29, 2026, 80 m, the second in fast, deep fading | 4 052 | 194 (4.79%) | 95 (2.34%) |
-| ARRL practice files with white noise, −6 dB | 14 481 | 308 (2.13%) | 198 (1.37%) |
-| the same, 0 dB | 14 481 | 9 (0.06%) | 92 (0.64%) |
+| W1AW bulletins, June 2026, 40 m, four receivers (the table above) | 40 666 | 726 (1.79%) | 295 (0.73%) |
+| W1AW bulletins and practice runs, December 21 and 22, 2026, 80 m and 40 m, one receiver | 20 123 | 256 (1.27%) | 102 (0.51%) |
+| W1AW bulletin, December 28 and 29, 2026, 80 m, the second in fast, deep fading | 4 052 | 194 (4.79%) | 86 (2.12%) |
+| ARRL practice files with white noise, −6 dB | 14 481 | 308 (2.13%) | 202 (1.39%) |
+| the same, 0 dB | 14 481 | 9 (0.06%) | 50 (0.35%) |
 | the same, +20 dB | 14 481 | 5 (0.03%) | 57 (0.39%) |
 
 Where the gain is: fading and weak signals. The five June recordings near
-0300 UTC, which fade within single dashes, go from 179 errors to 52; the
+0300 UTC, which fade within single dashes, go from 179 errors to 50; the
 weak stretch of Jun 26 2059 from 334 to 128; the December practice runs at
-20 to 35 WPM from 117 to 27. The bulletin of December 29 fades by 18 dB
+20 to 35 WPM from 117 to 24. The bulletin of December 29 fades by 18 dB
 for a fraction of a second at a time, with sound elements either side:
-172 errors in 2509 characters with the thresholds, 89 with the network. In white noise at −6 dB the 30 to 40 WPM
+172 errors in 2509 characters with the thresholds, 80 with the network. In white noise at −6 dB the 30 to 40 WPM
 files go from 283 errors to 161.
 
 Where it loses: slow code sent with long pauses. Most of the errors it
 adds on clean and 0 dB practice files are in three of them (5 WPM at
-+20 dB: 3 errors become 48; 7.5 WPM at 0 dB: 0 become 48; 13 WPM at 0 dB:
-2 become 24), and off the air the 5 and 7.5 WPM runs go from 20 errors to
-56. The network was trained on letters three units apart and has not seen
-that spacing. Elsewhere on strong signals it adds an error in a few
-thousand characters.
++20 dB: 3 errors become 48; 13 WPM at 0 dB: 2 become 24; 7.5 WPM at 0 dB:
+0 become 11), and off the air the 5 and 7.5 WPM runs go from 20 errors to
+53. The network was trained on letters three units apart and has not seen
+that spacing. Part of it was noise taken for a dot in the long pauses:
+with such dots left out (see [The element network](#the-element-network))
+the 7.5 WPM file at 0 dB went from 48 errors to 11. Elsewhere on strong
+signals it adds an error in a few thousand characters.
 
 What these figures are not: a test on recordings the method had never
 seen. The network itself saw no recording, but the rules around it (when

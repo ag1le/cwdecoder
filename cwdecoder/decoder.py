@@ -94,6 +94,8 @@ NET_MACHINE_COST = 0.07  # the network's reading is taken where its marks fit th
                          # sending, and makes worse of a hand key, of noise and of other stations than the thresholds do
 NET_FILLED = 0.3         # a space it finds inside what is one dash long is none if the signal stays this high (of the marks beside it)
 NET_WEAK_COST = 0.06     # ... and tighter still for a signal below MIN_SNR_DB, where much of what it reads is noise
+NET_STRAY = (2.8, 0.35)  # a dot it finds standing alone is noise if it is weaker than this many times the noise and this share of the marks around it
+NET_LONE = 16            # steps of space on both sides that make a dot stand alone: two units
 NET_CLASSIC_GAIN = 1.0    # where the thresholds' reading of some words is this much more plausible, it is taken
 NET_UNIT = 0.05          # the network is run again if its runs put the dot length further off than this (log)
 WEAK_SNR_DB = -5.0       # ... and below this only if they are at least 6 characters long
@@ -1366,6 +1368,27 @@ def split_glued(text, times=None, calls=()):
     return " ".join(out) if times is None else (" ".join(out), when)
 
 
+def _sent(found, peak, noise):
+    """Which of the network's marks were sent: a list of True and False.
+
+    In a pause the network now and then takes a bump of the noise for a
+    dot, and an E stands where nothing was sent: `= WEEKLY` comes out as
+    `=E WEEKLY`. A dot that was sent is as strong as the marks around it,
+    give or take the fading. One that stands alone, barely out of the
+    noise and far below its neighbours, was not. `found` is the marks as
+    `elements.marks` gives them, `peak` the most the signal reaches in
+    each, and `noise` the RMS noise there.
+    """
+    out = []
+    for k, (a, n, dash) in enumerate(found):
+        lone = ((k == 0 or a - found[k - 1][0] - found[k - 1][1] >= NET_LONE)
+                and (k + 1 == len(found) or found[k + 1][0] - a - n >= NET_LONE))
+        around = peak[max(0, k - 6):k] + peak[k + 1:k + 7]
+        out.append(not (not dash and lone and around and peak[k] < NET_STRAY[0] * noise[k]
+                        and peak[k] < NET_STRAY[1] * float(np.median(around))))
+    return out
+
+
 def decode_transmission(y, fs_y, band_noise, lex=None, hint=None, elements=None):
     """Decode one transmission, or return None if it does not read as CW.
 
@@ -1447,6 +1470,13 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None, elements=None)
         # step for a space; but in a real space there is next to nothing left of the signal.
         h, _ = _envelope_filter(fs_y, unit, FINE_DOTS)
         fine = np.abs(np.convolve(y, h, mode="same"))
+        fine_noise = np.sqrt(band_noise * float((h ** 2).sum()))
+        peak = [float(fine[at(a):max(at(a) + 1, at(a + n))].max()) for a, n, _ in found]
+        sent = _sent(found, peak, [float(fine_noise[min(at(a), len(y) - 1)]) for a, _, _ in found])
+        for (a, n, _), ok in zip(found, sent):
+            if not ok:
+                key[at(a):at(a + n)] = False
+        found = [m for m, ok in zip(found, sent) if ok]
         joined = False
         for (a, n, dash), (b, m, dash2) in zip(found, found[1:]):
             if joined or dash or dash2 or not _elements.DASH_STEPS[0] <= b + m - a <= _elements.DASH_STEPS[1]:
@@ -1469,6 +1499,7 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None, elements=None)
     if got is None:
         return None
     text, times, tm, unknown, snr, first, last = got
+    second = None
     if net and lex is not None:
         # The network has learned exact machine timing. A paddle at speed is close enough to pass for
         # that and still off enough to cost it a dot here and there, where the thresholds read plain words.
@@ -1476,7 +1507,12 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None, elements=None)
         if second is not None:
             text, times = _best_of(text, times, second[0], second[1], lex, hint.words if hint else frozenset(), tm.unit)
     if not is_readable(text, tm.cost, snr, unknown, NET_MIN_SNR_DB if net and tm.cost <= NET_WEAK_COST else MIN_SNR_DB):
-        return None
+        if not (net and second is not None):
+            return None
+        # what the network made of it does not read; what the thresholds made of it may
+        text, times, tm, unknown, snr, first, last = second
+        if not is_readable(text, tm.cost, snr, unknown, MIN_SNR_DB):
+            return None
     return Transmission(first, 1.2 / tm.unit, text, tm.cost, snr, last, times, tm.profile)
 
 

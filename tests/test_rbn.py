@@ -60,3 +60,26 @@ def test_a_database_is_checked_against_the_spots_of_the_network(tmp_path):
     assert "calling CQ         3: 1 confirmed, 1 other call, 0 on the air, 1 unknown" in text
     assert "4 stations: 1 copied, 2 on the frequency without the callsign, 1 not at all" in text
     assert "the network had N7US there" in text
+
+
+def test_a_portable_callsign_written_to_another_length_is_the_same_station(tmp_path):
+    path = str(tmp_path / "log.sqlite")
+    db = Database(path)
+    ses = db.session(7030000.0, 12000, started=T0)
+    db.write(ses, [(7030000.0, [tx(10, "CQ DE W1AW/4 FL")]),      # the state is a word of its own here
+                   (7032000.0, [tx(20, "CQ DE W1AW/8 OH")]),
+                   (7034000.0, [tx(30, "CQ DE K1ABC/5")])])
+    db.close()
+    spots = tmp_path / "spots.csv"
+    spots.write_text(HEAD + spot("W1NT-6", 7030.0, "W1AW/4FL", 20, "22:00:20")   # the skimmer runs them together
+                     + spot("W1NT-6", 7032.0, "W1AW", 20, "22:00:20")            # ... or leaves the stroke out
+                     + spot("W1NT-6", 7034.0, "K1ABC/7", 20, "22:00:20"))        # another station than K1ABC/5
+    sessions, seen, sent = rbn.read_log(path)
+    found = rbn.read_spots([str(spots)])
+    assert rbn.one_station("W1AW/4", "W1AW/4FL") and rbn.one_station("W1AW", "W1AW/8")
+    assert not rbn.one_station("W1AW/4", "W1AW/8") and not rbn.one_station("W1AW", "W1AWX")
+    calls = {c["call"]: c["verdict"] for c in rbn.check_calls(seen, found)}
+    assert calls["W1AW/4"] == calls["W1AW/8"] == "confirmed"
+    assert calls["K1ABC/5"] != "confirmed"
+    misses = {m["call"]: m["verdict"] for m in rbn.check_misses(rbn.inside(found, sessions), {"W1NT-6"}, seen, sent)}
+    assert misses == {"W1AW/4FL": "copied", "W1AW": "copied", "K1ABC/7": "no call"}

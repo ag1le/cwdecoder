@@ -282,11 +282,13 @@ far away spots many stations that cannot be heard here.
 One day of 40 m during a contest (20 hours, a vertical antenna near
 Boston, with `--nn`) gave this. Of the sightings of stations calling CQ,
 96 % were of a callsign the network had on that frequency, and 2 % of one
-where it had another (91 callsigns, mostly copied once; before poor copies
+where it had another (88 callsigns, mostly copied once; before poor copies
 were counted as the station that has the frequency there were 180). The speed agreed
 with the skimmers' (median difference 0 WPM). Of the stations that
-three skimmers in New Hampshire spotted, the database had 91 % of those
-they heard at 20 dB or more and about half of those at 10 to 20 dB. A
+three skimmers in New Hampshire spotted, the database had 92 % of those
+they heard at 20 dB or more and 55 % of those at 10 to 20 dB (a portable
+callsign written to another length, `W1AW/4` for `W1AW/4FL`, counts as
+the same station). A
 skimmer's dB is measured in a much narrower bandwidth than the 2500 Hz
 used here, so its 30 dB is a moderate signal, not a strong one. Neither
 figure is exact: a skimmer spots only stations calling CQ, and misreads

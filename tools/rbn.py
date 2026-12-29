@@ -83,6 +83,25 @@ def read_log(path):
     return sessions, seen, sent
 
 
+def base(call):
+    """The callsign without what follows a stroke: W1AW of W1AW/4FL."""
+    return call.split("/", 1)[0]
+
+
+def one_station(a, b):
+    """Are two callsigns one station, written out to different lengths?
+
+    A station signing W1AW/4 FL is spotted as W1AW/4FL, as W1AW/4 or as
+    plain W1AW, and is in the database as W1AW/4: one callsign is the
+    other with more or less of what follows the stroke. W1AW/4 and W1AW/8
+    are two stations.
+    """
+    if a == b:
+        return True
+    (a, _, more_a), (b, _, more_b) = a.partition("/"), b.partition("/")
+    return a == b and (more_a.startswith(more_b) or more_b.startswith(more_a))
+
+
 def near(a_khz, a_t, b_khz, b_t, seconds=AROUND_S):
     return abs(a_khz - b_khz) <= SAME_KHZ and abs(a_t - b_t) <= seconds
 
@@ -97,7 +116,7 @@ def check_calls(seen, spots):
     """
     by_dx, by_khz = defaultdict(list), defaultdict(list)
     for s in spots:
-        by_dx[s["dx"]].append(s)
+        by_dx[base(s["dx"])].append(s)
         by_khz[int(s["khz"])].append(s)
     groups = defaultdict(list)
     for g in seen:
@@ -107,7 +126,8 @@ def check_calls(seen, spots):
         entry = {"session": session, "call": call, "status": gs[0]["status"] or "-", "n": len(gs),
                  "roles": sorted({g["role"] for g in gs}), "khz": gs[0]["khz"], "t": gs[0]["t"],
                  "wpm": sorted(g["wpm"] or 0 for g in gs)[len(gs) // 2], "said": None, "rbn_wpm": None}
-        same = [s for s in by_dx.get(call, ()) if any(near(g["khz"], g["t"], s["khz"], s["t"]) for g in gs)]
+        known = [s for s in by_dx.get(base(call), ()) if one_station(s["dx"], call)]
+        same = [s for s in known if any(near(g["khz"], g["t"], s["khz"], s["t"]) for g in gs)]
         if same:
             entry["verdict"] = "confirmed"
             entry["rbn_wpm"] = sorted(s["wpm"] for s in same)[len(same) // 2]
@@ -117,7 +137,7 @@ def check_calls(seen, spots):
             if there and "cq" in entry["roles"]:      # a station that answers is on the frequency of the one it answers
                 entry["verdict"], entry["said"] = "other call", there.most_common(1)[0][0]
             else:
-                entry["verdict"] = "on the air" if call in by_dx else "unknown"
+                entry["verdict"] = "on the air" if known else "unknown"
         out.append(entry)
     return out
 
@@ -141,7 +161,7 @@ def like_ears(heard, calls, count=SPOTTERS):
     spots many more that could not be heard here, which would be counted
     as missed: it scores lower than one nearby that spots fewer.
     """
-    mine = {(c["session"], c["call"]) for c in calls if c["verdict"] == "confirmed"}
+    mine = {(c["session"], base(c["call"])) for c in calls if c["verdict"] == "confirmed"}
     score = {}
     for spotter, pairs in _by_spotter(heard).items():
         both = len(pairs & mine)
@@ -153,14 +173,15 @@ def like_ears(heard, calls, count=SPOTTERS):
 def _by_spotter(heard):
     pairs = defaultdict(set)
     for s in heard:
-        pairs[s["spotter"]].add((s["session"], s["dx"]))
+        pairs[s["spotter"]].add((s["session"], base(s["dx"])))
     return pairs
 
 
 def check_misses(heard, spotters, seen, sent):
     """One entry for each station the skimmers spotted in a session: was it copied?
 
-    'copied': the database has the callsign there. 'no call': it has a
+    'copied': the database has the callsign there, or the same one written
+    shorter or longer after a stroke (see one_station). 'no call': it has a
     transmission on the frequency around the time, without that callsign.
     'nothing': it has nothing there.
     """
@@ -173,7 +194,7 @@ def check_misses(heard, spotters, seen, sent):
         best = max(ss, key=lambda s: s["db"])
         entry = {"session": session, "call": dx, "khz": best["khz"], "t": min(s["t"] for s in ss), "db": best["db"],
                  "wpm": best["wpm"], "spotters": len({s["spotter"] for s in ss}), "text": ""}
-        if any(g["session"] == session and g["call"] == dx and any(abs(g["khz"] - s["khz"]) <= SAME_KHZ for s in ss) for g in seen):
+        if any(g["session"] == session and one_station(g["call"], dx) and any(abs(g["khz"] - s["khz"]) <= SAME_KHZ for s in ss) for g in seen):
             entry["verdict"] = "copied"
         else:
             texts = [t["text"] for t in sent if t["session"] == session and any(near(t["khz"], t["t"], s["khz"], s["t"], 180.0) for s in ss)]

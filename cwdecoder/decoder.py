@@ -15,6 +15,7 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter, minimum_filter1d, uniform_filter1d
 from scipy.signal import resample_poly
 
+from . import english
 from . import lexicon as _lexicon
 from .lexicon import CALL_RE  # noqa: F401  (also imported from here by other modules)
 from . import elements as _elements
@@ -53,6 +54,18 @@ LEVEL_SLOW_S = 2.0       # key-down level tracker window for weak signals
 LEVEL_FAST_DOTS = 8      # ... and for strong ones, in dots
 STRONG_LO, STRONG_HI = 5.0, 10.0   # amplitude over RMS noise: all-slow below, all-fast above
 FADE_LO, FADE_HI = 7.0, 17.0   # key-down amplitude over noise where per-element levels take over
+FADING_SPAN_S = 10.0     # how deep the fading is, is measured over stretches this long:
+FADING_DASHES = 8        # from at least this many dashes,
+FADING_DB = (5.0, 9.0)   # as the spread of their levels beyond what the noise alone gives them: none, and deep
+FADING_FADE = (4.0, 10.0)   # FADE_LO and FADE_HI in deep fading
+FADING_KEY_LEVEL = 0.38  # and KEY_LEVEL there
+RESTORE_WORD = 1.5       # what a row of letters must be worth to count as a word or a known callsign
+RESTORE_GAIN = (2.0, 1.0)   # what the words must gain for an element given back to a fade: the first, and each further one
+RESTORE_EDITS = 2        # elements given back in one stretch between two word spaces, at most
+RESTORE_SURE = 6.0       # a space this many units long is a word space whatever was lost
+RESTORE_LONG = 1.2       # units by which a space must be too long for a dash to have lost an end in it
+RESTORE_DOT = (2.3, 3.9) # length of a space, in units, that may hold a dot that faded away
+RESTORE_MORE = (4.3, 5.9)   # ... a dash, or a dot beside a letter space
 FADE_DOTS = 2.0          # neighbourhood (each side) whose peak sets an element's level
 FADE_DEPTH = 0.2         # deepest fade followed, as a fraction of the average level
 SPLIT_GAP = 1.35         # space, in element gaps, at which a non-character may be cut in two
@@ -487,12 +500,20 @@ def _burst_key_state(A, noise_amp, dt, dot, strong_level=KEY_LEVEL, fine=None):
         # strength from one element to the next, faster than any average can
         # follow. A strong signal is far above the noise, so each element can
         # be judged against the peak of its own neighbourhood instead.
-        w = np.clip((slow / noise_amp - FADE_LO) / (FADE_HI - FADE_LO), 0, 1)
+        # Where the dashes show such fading, that is done for a weaker signal
+        # too, and the threshold sits lower: there an element lost costs more
+        # than the noise that a lower threshold lets through. A steady signal
+        # keeps the higher ones, which noise and interference seldom reach.
+        f = fading(A, noise_amp, key, dt, dot)
+        fade_lo = FADE_LO + f * (FADING_FADE[0] - FADE_LO)
+        fade_hi = FADE_HI + f * (FADING_FADE[1] - FADE_HI)
+        key_level = KEY_LEVEL + f * (FADING_KEY_LEVEL - KEY_LEVEL)
+        w = np.clip((slow / noise_amp - fade_lo) / (fade_hi - fade_lo), 0, 1)
         if w.max() > 0:
             span = 2 * int(FADE_DOTS * dot / dt) + 1
             near = uniform_filter1d(maximum_filter1d(A, span), max(3, int(dot / dt)))
             local = np.minimum(hi, np.maximum(near, FADE_DEPTH * hi))
-            deepest = lo + KEY_LEVEL * FADE_DEPTH * (hi - lo)      # the lowest the threshold gets, in a long gap
+            deepest = lo + key_level * FADE_DEPTH * (hi - lo)      # the lowest the threshold gets, in a long gap
             average = hi
             hi = w * local + (1 - w) * hi
             # A steady carrier under the keying, or anything else that keeps
@@ -502,7 +523,7 @@ def _burst_key_state(A, noise_amp, dt, dot, strong_level=KEY_LEVEL, fine=None):
             # thresholds below. All of them stay clear of it.
             reach = 2 * int(max(GAP_FLOOR_S, GAP_FLOOR_DOTS * dot) / dt / 2) + 1
             floor = np.maximum(floor, w * GAP_FLOOR_MARGIN * minimum_filter1d(A, reach))
-            key = A > np.maximum(lo + KEY_LEVEL * (hi - lo), floor)
+            key = A > np.maximum(lo + key_level * (hi - lo), floor)
             if strong_level < KEY_LEVEL:
                 # A signal this far above the noise has empty gaps, 35 to 50 dB
                 # down off the air, while fading takes 10 dB and more off part
@@ -512,8 +533,8 @@ def _burst_key_state(A, noise_amp, dt, dot, strong_level=KEY_LEVEL, fine=None):
                 # nothing passes into a short one, above 30 WPM a third of
                 # the level does, and there the second threshold is no use.
                 least = min(KEY_LEVEL, GAP_MARGIN * gap_floor(1.0 / dt, dot))
-                level_at = KEY_LEVEL + w * (max(strong_level, least) - KEY_LEVEL)
-                low = np.maximum(lo + level_at * (hi - lo), np.minimum(deepest, lo + KEY_LEVEL * (hi - lo)))
+                level_at = key_level + w * (np.minimum(max(strong_level, least), key_level) - key_level)
+                low = np.maximum(lo + level_at * (hi - lo), np.minimum(deepest, lo + key_level * (hi - lo)))
                 low = A > np.maximum(low, floor)
                 if fine is not None:
                     # Stronger still, and a shorter filter will do. It leaves
@@ -523,12 +544,44 @@ def _burst_key_state(A, noise_amp, dt, dot, strong_level=KEY_LEVEL, fine=None):
                     Af, nf = fine
                     wf = np.clip((average / nf - FINE_LO) / (FINE_HI - FINE_LO), 0, 1)
                     lof = 0.886 * nf
-                    level_at = KEY_LEVEL + wf * (FINE_LEVEL - KEY_LEVEL)
+                    level_at = key_level + wf * (FINE_LEVEL - key_level)
                     top = maximum_filter1d(Af, span)
                     least = np.maximum(FINE_NOISE * nf, floor)
                     low = low | (wf > 0) & (Af > np.maximum(lof + level_at * (top - lof), least))
                 key = _extend(key, low, int(LONE_DOTS * dot / dt))
     return key
+
+
+def fading(A, noise_amp, key, dt, dot):
+    """How deep the fading is at every sample, from 0 (none) to 1.
+
+    The dashes of a steady signal are all of one level, give or take the
+    noise. In fading they are not: within ten seconds they lie 10 dB and
+    more apart. What the noise alone does to them is taken off first, so
+    that a weak steady signal does not pass for a fading one.
+    """
+    starts, lens, vals = rle(key)
+    dash = vals & (lens * dt >= 2.0 * dot)
+    out = np.zeros(len(A))
+    if dash.sum() < FADING_DASHES:
+        return out
+    at = starts[dash] + lens[dash] // 2
+    lev = np.array([np.median(A[s:s + l]) for s, l in zip(starts[dash], lens[dash])])
+    db = 20 * np.log10(np.maximum(lev, 1e-30))
+    own = 8.69 * 0.707 * noise_amp[at] / np.maximum(lev, 1e-30)      # what the noise adds to a level, in dB
+    half = int(0.5 * FADING_SPAN_S / dt)
+    centres, depth = [], []
+    for c in range(half, max(half + 1, len(A)), half):
+        near = np.abs(at - c) <= half
+        if near.sum() >= FADING_DASHES:
+            spread = float(np.subtract(*np.percentile(db[near], [90, 10])))
+            noise = 2.56 * float(np.median(own[near]))
+            centres.append(c)
+            depth.append(np.sqrt(max(spread ** 2 - noise ** 2, 0.0)))
+    if not centres:
+        return out
+    d = np.interp(np.arange(len(A)), centres, depth)
+    return np.clip((d - FADING_DB[0]) / (FADING_DB[1] - FADING_DB[0]), 0, 1)
 
 
 def _extend(key, low, lone):
@@ -777,6 +830,103 @@ def _soften(lens, vals, cls, timing, element_gap, lex, heard):
             cls[a:b] = best
 
 
+def _restore(lens, vals, cls, timing, element_gap, lex, heard, deep):
+    """Give back elements that a fade took whole, where words come of it. Returns (lens, vals, cls).
+
+    In fast, deep fading half of what is lost is down in the noise: no
+    threshold finds it. What is left still says where to look. A dot gone
+    from inside a letter leaves a space as long as a letter space, and two
+    letters where one was sent; a dash that lost an end leaves a dot beside
+    a space two units too long; a dash cut in two leaves two dots. Each is
+    tried, alone and in pairs, in every stretch between two certain word
+    spaces that does not read as words, and the reading is taken that does:
+    by more, for each element given back, than a chance word is worth.
+
+    Only where fading was measured is this done (`deep`, for every run,
+    see `fading`): elsewhere a space of three units is a letter space.
+    Elements are only ever given back, never taken away.
+    """
+    if deep is None or not deep.any() or vals.sum() < MEND_MIN_MARKS:
+        return lens, vals, cls
+    u = timing.unit
+
+    def worth(words):
+        # A word of the lists as it stands there, not one made from it by an ending: the dots of
+        # an S make a dash as well, and `MASS`, which is in no list, would come out as `MANS`.
+        total = 0.0
+        for w in words:
+            v = lex.worth(w, heard)
+            bare = w.rstrip(",.?")
+            if v < 0 or v >= RESTORE_WORD and (bare in lex.words or bare in english.WORDS or bare in heard or lex.is_call(bare)):
+                total += v
+        return total
+
+    reads = lambda runs: _read(np.array([r[0] for r in runs]), np.array([r[1] for r in runs]),
+                               np.array([r[2] for r in runs], dtype=np.int8), element_gap).split()
+
+    def edits(runs):
+        """Every single repair of a stretch: the runs with one element given back."""
+        for i, (l, v, c) in enumerate(runs):
+            before = runs[i - 1] if i else None
+            after = runs[i + 1] if i + 1 < len(runs) else None
+            if v and not c:
+                # a dash that lost an end: the space on that side is too long
+                for j, sp in ((i - 1, before), (i + 1, after)):
+                    if sp is not None and sp[0] / u - (3.0 if sp[2] else 1.0) >= RESTORE_LONG:
+                        new = list(runs)
+                        new[i] = (l + 2 * u, True, 1)
+                        new[j] = (sp[0] - 2 * u, False, 1 if sp[0] / u - 2.0 >= 2.3 else 0)
+                        yield new
+                # a dash cut in two
+                if after is not None and not after[2] and i + 2 < len(runs) and not runs[i + 2][2]:
+                    yield runs[:i] + [(l + after[0] + runs[i + 2][0], True, 1)] + runs[i + 3:]
+            elif not v and 0 < i < len(runs) - 1:
+                n = l / u
+                if c and RESTORE_DOT[0] <= n <= RESTORE_DOT[1]:
+                    g = 0.5 * (l - u)
+                    yield runs[:i] + [(g, False, 0), (u, True, 0), (g, False, 0)] + runs[i + 1:]
+                if c and RESTORE_MORE[0] <= n <= RESTORE_MORE[1]:
+                    yield runs[:i] + [(u, False, 0), (l - 2 * u, True, 1), (u, False, 0)] + runs[i + 1:]
+                    yield runs[:i] + [(u, False, 0), (u, True, 0), (l - 2 * u, False, 1)] + runs[i + 1:]
+                    yield runs[:i] + [(l - 2 * u, False, 1), (u, True, 0), (u, False, 0)] + runs[i + 1:]
+
+    on = np.flatnonzero(vals)
+    first, last = on[0], on[-1]
+    sure = [int(i) for i in np.flatnonzero(~vals & (lens >= RESTORE_SURE * u)) if first < i < last]
+    out = [(float(l), bool(v), int(c)) for l, v, c in zip(lens[:first], vals[:first], cls[:first])]
+    for a, b in zip([first] + [i + 1 for i in sure], sure + [last + 1]):
+        runs = [(float(l), bool(v), int(c)) for l, v, c in zip(lens[a:b], vals[a:b], cls[a:b])]
+        words = reads(runs)
+        if deep[a:b].max() > 0 and any(len(w) >= 3 and lex.worth(w, heard) < RESTORE_WORD for w in words):
+            base = worth(words)
+            best, best_gain, tie = None, 0.0, False
+            level = [runs]
+            for n in range(1, RESTORE_EDITS + 1):
+                need = RESTORE_GAIN[0] + (n - 1) * RESTORE_GAIN[1]
+                nxt = []
+                for r in level:
+                    for new in edits(r):
+                        nxt.append(new)
+                        got = reads(new)
+                        if UNKNOWN in "".join(got):
+                            continue
+                        gain = worth(got) - base - need
+                        if gain > best_gain + 1e-9:
+                            best, best_gain, tie = new, gain, False
+                        elif best is not None and abs(gain - best_gain) <= 1e-9 and got != reads(best):
+                            tie = True
+                if best is not None or len(nxt) > 400:
+                    break
+                level = nxt
+            if best is not None and not tie:
+                runs = best
+        out += runs
+        if b < len(lens):
+            out.append((float(lens[b]), bool(vals[b]), int(cls[b])))
+    out += [(float(l), bool(v), int(c)) for l, v, c in zip(lens[last + 2:], vals[last + 2:], cls[last + 2:])] if last + 1 < len(lens) else []
+    return (np.array([r[0] for r in out]), np.array([r[1] for r in out], dtype=bool), np.array([r[2] for r in out], dtype=np.int8))
+
+
 _WORDS_ALONE = frozenset("AIUKR=?")      # what stands alone in ordinary traffic
 
 
@@ -939,7 +1089,7 @@ def _mend(lens, vals, timing, element_gap, faint):
     return lens, vals
 
 
-def decode_runs(lens, vals, timing, lex=None, heard=frozenset(), with_times=False, faint=None):
+def decode_runs(lens, vals, timing, lex=None, heard=frozenset(), with_times=False, faint=None, deep=None):
     """Text from alternating run lengths (seconds) given the measured timing.
 
     With a lexicon, doubtful elements are settled by what reads best. With
@@ -954,6 +1104,9 @@ def decode_runs(lens, vals, timing, lex=None, heard=frozenset(), with_times=Fals
     cls = _classes(lens, vals, timing)
     if lex is not None:
         _soften(lens, vals, cls, timing, element_gap, lex, heard)
+        if deep is not None:
+            at = np.cumsum(lens) - 0.5 * lens                    # mending may have joined runs: the fading is given by time
+            lens, vals, cls = _restore(lens, vals, cls, timing, element_gap, lex, heard, np.interp(at, *deep))
         _words(lens, vals, cls, timing, element_gap, lex, heard)
     text = _read(lens, vals, cls, element_gap)
     if not with_times:
@@ -1268,6 +1421,7 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None, elements=None)
     # the low threshold is what holds fading elements together.
     keyed.faint = None
     key, A, n2 = keyed(best[1], KEY_LEVEL_STRONG)
+    deep = fading(A, np.sqrt(n2), key, dt, best[1]) if lex is not None else None
     net = False
     if elements is not None:
         classic = key
@@ -1309,7 +1463,7 @@ def decode_transmission(y, fs_y, band_noise, lex=None, hint=None, elements=None)
 
     def read(key, faint_mask):
         """Text, word times and what else is reported, from where the key was down."""
-        return _read_key(key, faint_mask, dt, profiles, lex, hint, A, n2, band_noise, fs_y)
+        return _read_key(key, faint_mask, dt, profiles, lex, hint, A, n2, band_noise, fs_y, deep)
 
     got = read(key, None if net else keyed.faint)   # what the thresholds left faint says nothing about the network's runs
     if got is None:
@@ -1358,7 +1512,7 @@ def _best_of(text, times, other, other_times, lex, heard, unit):
     return " ".join(words), when
 
 
-def _read_key(key, faint_mask, dt, profiles, lex, hint, A, n2, band_noise, fs_y):
+def _read_key(key, faint_mask, dt, profiles, lex, hint, A, n2, band_noise, fs_y, deep=None):
     """See `read` in decode_transmission. Returns None if there is too little, or no speed fits."""
     starts, lens, vals = rle(key)
     if vals.sum() < 3:
@@ -1392,7 +1546,9 @@ def _read_key(key, faint_mask, dt, profiles, lex, hint, A, n2, band_noise, fs_y)
             if p.marks >= BORROW_FROM and abs(np.log(tm.unit / p.unit)) < HINT_UNIT:
                 tm.char_gap, tm.word_gap = p.char_gap * tm.unit / p.unit, p.word_gap * tm.unit / p.unit
                 break
-    text, times = decode_runs(lens * dt, vals, tm, lex, hint.words if hint else frozenset(), with_times=True, faint=faint)
+    if deep is not None:
+        deep = ((starts + 0.5 * lens) * dt, deep[np.minimum(starts + lens // 2, len(deep) - 1)]) if deep.any() else None
+    text, times = decode_runs(lens * dt, vals, tm, lex, hint.words if hint else frozenset(), with_times=True, faint=faint, deep=deep)
     text, times = split_glued(text, times, lex.calls if lex is not None else ())
     unknown = decode_runs(lens * dt, vals, tm, faint=faint).count(UNKNOWN) if lex is not None else None
     mark = float(np.median(A[key])) ** 2

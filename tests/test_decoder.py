@@ -501,3 +501,71 @@ def test_both_sides_of_a_contact_are_read_when_they_are_30_hz_apart():
     got = decode(synth.mix([a, b], FS, snr_db=20, rng=np.random.default_rng(4)), FS)
     assert len(got) == 1
     assert [t.text for t in got[0].transmissions] == [first, second]
+
+
+def _errors_in_fading(monkeypatch, fading_db, path):
+    from cwdecoder import score
+    monkeypatch.setattr(decoder, "FADING_DB", fading_db)
+    text = ("THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG AND RUNS BACK HOME BEFORE SUNSET ON THE EIGHTY METER BAND " * 2).strip()
+    errors = 0
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        sig = synth.tone(text, 650, 18, FS, start=0.5, path=path(rng))
+        got = decode(synth.mix([sig], FS, snr_db=10, rng=rng), FS)
+        errors += score.align(text, " ".join(t.text for t in got[0].transmissions) if got else "").errors
+    return errors
+
+
+def test_fading_that_the_dashes_show_lowers_the_thresholds(monkeypatch):
+    # a path that fades at random, a few times a second: single elements drop 20 dB between sound
+    # ones, on a signal not strong enough for each element to be judged by its neighbours as it is
+    scattered = lambda rng: synth.fading(FS, 1.0, rng=rng)
+    with_it = _errors_in_fading(monkeypatch, (5.0, 9.0), scattered)
+    without = _errors_in_fading(monkeypatch, (99.0, 100.0), scattered)
+    assert with_it < 0.85 * without
+
+
+def test_a_steady_signal_is_read_as_before(monkeypatch):
+    steady = lambda rng: None
+    assert _errors_in_fading(monkeypatch, (5.0, 9.0), steady) == _errors_in_fading(monkeypatch, (99.0, 100.0), steady) == 0
+
+
+def _faded(words, u, damage):
+    """`_runs` with elements lost as in a fade. `damage` maps (word, letter, element) to what
+    happened to it: "gone", "start" (a dash that lost two units at its start) or "cut" (in two)."""
+    lens, vals, at = _runs(words, u)
+    lens, vals = list(lens), list(vals)
+    for (w, n, k), what in sorted(damage.items(), reverse=True):
+        i = at[w, n] + 2 * k
+        if what == "gone":
+            lens[i - 1:i + 2] = [lens[i - 1] + lens[i] + lens[i + 1]]
+            vals[i - 1:i + 2] = [False]
+        elif what == "start":
+            lens[i - 1], lens[i] = lens[i - 1] + 2 * u, u
+        else:
+            lens[i:i + 1] = [u, u, u]
+            vals[i:i + 1] = [True, False, True]
+    lens = np.array(lens)
+    return lens, np.array(vals), (np.array([0.0, lens.sum()]), np.array([1.0, 1.0]))
+
+
+def test_elements_that_a_fade_took_are_given_back_where_words_come_of_it():
+    from cwdecoder.decoder import decode_runs
+    from cwdecoder.lexicon import Lexicon
+    words = "THE WEATHER WAS GOOD BEFORE THE EVENING ABOUT AN HOUR AGO".split()
+    # the second dot of the F, the start of the first dash of the O in ABOUT, the middle dash of the first O in GOOD
+    lens, vals, deep = _faded(words, 0.067, {(4, 2, 1): "gone", (7, 2, 0): "start", (3, 1, 1): "cut"})
+    assert decode_runs(lens, vals, None, Lexicon()) == "THE WEATHER WAS GXOD BEENORE THE EVENING AB WUT AN HOUR AGO"
+    assert decode_runs(lens, vals, None, Lexicon(), deep=deep) == " ".join(words)
+    text, times = decode_runs(lens, vals, None, Lexicon(), with_times=True, deep=deep)
+    sound = decode_runs(*_runs(words, 0.067)[:2], None, Lexicon(), with_times=True)[1]
+    assert text == " ".join(words) and np.allclose(times, sound, atol=0.2)      # a word begins where it began
+
+
+def test_sound_words_that_are_in_no_list_are_left_alone_in_fading():
+    from cwdecoder.decoder import decode_runs
+    from cwdecoder.lexicon import Lexicon
+    # MASS is one dash cut in two away from MANS, QTHR a dot lost away from nothing: neither is touched
+    words = "THE WEATHER WAS GOOD A CORONAL MASS EJECTION CAME BEFORE THE EVENING GPS QTHR".split()
+    lens, vals, deep = _faded(words, 0.067, {})
+    assert decode_runs(lens, vals, None, Lexicon(), deep=deep) == " ".join(words)

@@ -346,6 +346,12 @@ Run any of the commands with `-h` for the full list.
    thresholds goes nearer than 12 dB to the least the envelope reaches
    within the last and next half second or so: when a steady carrier sits
    under the keying, that least is the carrier, and it is not keyed.
+   How deep the fading is, is measured: the dashes of a steady signal are
+   all of one level, give or take the noise, and in fading they lie 10 dB
+   and more apart within ten seconds. Where they do, elements are judged
+   against their neighbours on a weaker signal than otherwise, and the
+   threshold sits lower. A steady signal keeps the higher thresholds, which
+   noise and interference seldom reach.
 7. **Timing.** Dots, dashes, element gaps, letter gaps and word gaps are each
    measured from the transmission rather than assumed to be 1:3:1:3:7. Hand
    keys, bugs in particular, are far from those proportions. The word gap is
@@ -376,6 +382,15 @@ Run any of the commands with `-h` for the full list.
    CW abbreviations and common words, or fewer patterns that are not
    characters. Cleanly keyed code has no doubtful elements and is never
    touched. This turns `HOL IDAYS` into `HOLIDAYS` and `K2PBK` into `K2P BK`.
+   Where fading was measured (step 6), elements that a fade took whole are
+   looked for as well, since half of them are down in the noise where no
+   threshold finds them. A dot gone from inside a letter leaves two letters
+   and a space as long as a letter space; a dash that lost an end leaves a
+   dot beside a space two units too long; a dash cut in two leaves two
+   dots. In a stretch that does not read as words each is tried, alone and
+   in pairs, and the reading is taken that does: `BEENORE` is `BEFORE`,
+   `AB WUT` is `ABOUT`. Only a word that stands in the lists as it is
+   counts, and elements are only given back, never taken away.
 10. **Readability check.** A transmission is dropped if it is too weak (below
    −8 dB), too ragged in timing, mostly isolated dots and dashes, broken into
    single letters, or full of patterns that are not characters. Showing
@@ -601,22 +616,22 @@ them.
 | --- | --- | --- | --- | --- | --- | --- |
 | Jun 22 2058 | Carmel NY | ARLP025 | 34 dB | 2013 | 3 | 0.15% |
 | Jun 22 2118 | Carmel NY | ARLP025 | 36 dB | 843 | 0 | 0.00% |
-| Jun 22 2358 | Carmel NY | ARLP025 | 30 dB | 2599 | 6 | 0.23% |
-| Jun 23 0259 | MA/CT border | ARLP025 | 25 dB | 2761 | 11 | 0.40% |
-| Jun 23 2059 | MA/CT border | ARLP025 | 26 dB | 2960 | 20 | 0.68% |
+| Jun 22 2358 | Carmel NY | ARLP025 | 30 dB | 2599 | 7 | 0.27% |
+| Jun 23 0259 | MA/CT border | ARLP025 | 25 dB | 2761 | 12 | 0.43% |
+| Jun 23 2059 | MA/CT border | ARLP025 | 26 dB | 2960 | 15 | 0.51% |
 | Jun 24 0001 | Sutton MA | ARLP025 | 31 dB | 3114 | 6 | 0.19% |
-| Jun 24 0301 | Sutton MA | ARLP025 | 24 dB | 2925 | 31 | 1.06% |
-| Jun 24 2058 | Carmel NY | ARLP025 | 34 dB | 2862 | 8 | 0.28% |
+| Jun 24 0301 | Sutton MA | ARLP025 | 24 dB | 2925 | 24 | 0.82% |
+| Jun 24 2058 | Carmel NY | ARLP025 | 34 dB | 2862 | 7 | 0.24% |
 | Jun 24 2358 | Carmel NY | ARLP025 | 34 dB | 2167 | 20 | 0.92% |
-| Jun 25 0259 | MA/CT border | ARLP025 | 19 dB | 2343 | 56 | 2.39% |
-| Jun 25 2359 | MA/CT border | ARLD025 | 25 dB | 1927 | 10 | 0.52% |
-| Jun 26 0259 | MA/CT border | ARLD025 | 17 dB | 1927 | 36 | 1.87% |
-| Jun 26 2059 | MA/CT border | ARLD025 | 28 dB | 1927 | 337 | 17.49% |
-| Jun 29 2101 | Sutton MA | ARLP035 | 26 dB | 2341 | 6 | 0.26% |
-| Jun 29 2359 | MA/CT border | ARLP035 | 26 dB | 2825 | 78 | 2.76% |
-| Jun 30 0259 | MA/CT border | ARLP035 | 17 dB | 2481 | 89 | 3.59% |
-| Jun 30 2059 | MA/CT border | ARLP035 | 22 dB | 2651 | 66 | 2.49% |
-| All | | | | 40666 | 783 | 1.93% |
+| Jun 25 0259 | MA/CT border | ARLP025 | 19 dB | 2343 | 43 | 1.84% |
+| Jun 25 2359 | MA/CT border | ARLD025 | 25 dB | 1927 | 11 | 0.57% |
+| Jun 26 0259 | MA/CT border | ARLD025 | 17 dB | 1927 | 27 | 1.40% |
+| Jun 26 2059 | MA/CT border | ARLD025 | 28 dB | 1927 | 334 | 17.33% |
+| Jun 29 2101 | Sutton MA | ARLP035 | 25 dB | 2341 | 6 | 0.26% |
+| Jun 29 2359 | MA/CT border | ARLP035 | 26 dB | 2825 | 75 | 2.65% |
+| Jun 30 0259 | MA/CT border | ARLP035 | 17 dB | 2481 | 73 | 2.94% |
+| Jun 30 2059 | MA/CT border | ARLP035 | 22 dB | 2651 | 63 | 2.38% |
+| All | | | | 40666 | 726 | 1.79% |
 
 Every one of these signals is far stronger than anything the synthetic
 tables call difficult, and strength does not predict the error rate: the
@@ -628,7 +643,7 @@ the signal drops by 35 dB twelve minutes in, and what follows, at −7 dB, is
 mostly lost.
 
 What is left, by cause: that weak stretch, about 300 errors; elements or
-parts of them lost in fades, about 400, in places where the signal is 20 dB
+parts of them lost in fades, about 350, in places where the signal is 20 dB
 and more below the elements next to it; unreadable patterns, half of them
 commas, about 70. In two recordings from one receiver a steady carrier
 comes up near the frequency for seconds at a time. On Jun 26 it is within
@@ -658,16 +673,19 @@ The same recordings and transcripts, read with `--nn`:
 
 | Set | Sent | Thresholds | Network |
 | --- | --- | --- | --- |
-| W1AW bulletins, June 2026, 40 m, four receivers (the table above) | 40 666 | 783 (1.93%) | 297 (0.73%) |
-| W1AW bulletins and practice runs, December 2026, 80 m and 40 m, one receiver | 20 123 | 377 (1.87%) | 130 (0.65%) |
+| W1AW bulletins, June 2026, 40 m, four receivers (the table above) | 40 666 | 726 (1.79%) | 297 (0.73%) |
+| W1AW bulletins and practice runs, December 21 and 22, 2026, 80 m and 40 m, one receiver | 20 123 | 256 (1.27%) | 119 (0.59%) |
+| W1AW bulletin, December 28 and 29, 2026, 80 m, the second in fast, deep fading | 4 052 | 194 (4.79%) | 95 (2.34%) |
 | ARRL practice files with white noise, −6 dB | 14 481 | 308 (2.13%) | 198 (1.37%) |
-| the same, 0 dB | 14 481 | 9 (0.06%) | 95 (0.66%) |
+| the same, 0 dB | 14 481 | 9 (0.06%) | 92 (0.64%) |
 | the same, +20 dB | 14 481 | 5 (0.03%) | 57 (0.39%) |
 
 Where the gain is: fading and weak signals. The five June recordings near
-0300 UTC, which fade within single dashes, go from 223 errors to 55; the
-weak stretch of Jun 26 2059 from 337 to 130; the December practice runs at
-20 to 35 WPM from 164 to 34. In white noise at −6 dB the 30 to 40 WPM
+0300 UTC, which fade within single dashes, go from 179 errors to 52; the
+weak stretch of Jun 26 2059 from 334 to 128; the December practice runs at
+20 to 35 WPM from 117 to 27. The bulletin of December 29 fades by 18 dB
+for a fraction of a second at a time, with sound elements either side:
+172 errors in 2509 characters with the thresholds, 89 with the network. In white noise at −6 dB the 30 to 40 WPM
 files go from 283 errors to 161.
 
 Where it loses: slow code sent with long pauses. Most of the errors it
@@ -734,10 +752,13 @@ on that mix did no better on the recordings, so it was not kept. `nn/NOTES.md` r
 ## Limitations
 
 - Fading within an element is handled for strong signals (step 6): from
-  about 30 dB at any speed, from about 17 dB up to 25 WPM. Weaker than that
+  about 30 dB at any speed, from about 17 dB up to 25 WPM, and from weaker
+  than that where the fading is deep enough to be measured. Below that
   there is not the room above the noise, and a dash that arrives at half
   its length still gives `NER` for `NEW`. An element more than about 24 dB
-  below its neighbours is lost at any strength.
+  below its neighbours is lost at any strength, unless the words around it
+  give it back (step 9), and the word lists are short: `EXCELLENT` and
+  `SUNRISE` are not in them.
 - Word breaks are a judgement call when an operator's word gaps are close to
   the letter gaps. The word list settles the cases it knows; a missed or
   added break in a word it does not know stays.

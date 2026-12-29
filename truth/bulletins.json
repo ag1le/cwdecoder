@@ -1096,6 +1096,180 @@
     ],
     "PROPAGATION FORECAST BULLETIN ARLP052 GL DE W1AW"
    ]
+  },
+  "w1aw_1228T2158_ag1le_arlp052": {
+   "notes": [
+    "recording: w1aw80_2026-12-28T21_58_01Z_3580.50_iq.wav",
+    "freq: 3581.50",
+    "from: 0",
+    "to: 926",
+    "receiver: ag1le_lexington_ma, RF attenuator 10 dB in",
+    "sent: W1AW, Propagation Forecast Bulletin 52 (ARLP052), December 18, 2026, 18 WPM; the recording starts inside the bulletin, so this is its last part only. Text as in the December 21 transcripts, placed with cer.py --locate. Steady signal, about 18 dB"
+   ],
+   "sha256": "bc636dc33d711265",
+   "source": "arlp052",
+   "text": [
+    [
+     177,
+     197
+    ],
+    "<AS> QST DE W1AW",
+    [
+     197,
+     210
+    ],
+    [
+     211,
+     320
+    ],
+    [
+     321,
+     332
+    ],
+    [
+     333,
+     382
+    ],
+    "<AS> QST DE W1AW",
+    [
+     382,
+     396
+    ],
+    [
+     397,
+     400
+    ],
+    "PERCENT",
+    [
+     400,
+     412
+    ],
+    [
+     413,
+     416
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     448,
+     450
+    ],
+    "BULLETIN",
+    [
+     468,
+     471
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF",
+    [
+     493,
+     494
+    ],
+    "PROPAGATION FORECAST BULLETIN ARLP052 GL DE W1AW"
+   ]
+  },
+  "w1aw_1229T0058_ag1le_arlp052": {
+   "notes": [
+    "recording: w1aw80_2026-12-29T00_58_01Z_3580.50_iq.wav",
+    "freq: 3581.50",
+    "from: 88",
+    "to: 1598",
+    "receiver: ag1le_lexington_ma, RF attenuator 10 dB in",
+    "sent: W1AW, Propagation Forecast Bulletin 52 (ARLP052), December 18, 2026, 18 WPM, whole bulletin. Text as in the December 21 transcripts, placed with cer.py --locate. Strong at first, then a deep fade to a few dB in the second half"
+   ],
+   "sha256": "58752fe7011179fe",
+   "source": "arlp052",
+   "text": [
+    "QST QST",
+    [
+     13,
+     16
+    ],
+    "W1AW W1AW QST QST QST DE W1AW W1AW W1AW QST QST QST DE W1AW W1AW W1AW PFB CW52 FOLLOWS PFB CW52 FOLLOWS QST DE W1AW HR PFB CW52",
+    [
+     23,
+     25
+    ],
+    "HQ",
+    [
+     27,
+     32
+    ],
+    [
+     33,
+     37
+    ],
+    [
+     48,
+     76
+    ],
+    [
+     77,
+     89
+    ],
+    "SWPC .",
+    [
+     91,
+     100
+    ],
+    [
+     101,
+     112
+    ],
+    [
+     113,
+     197
+    ],
+    "<AS> QST DE W1AW",
+    [
+     197,
+     210
+    ],
+    [
+     211,
+     320
+    ],
+    [
+     321,
+     332
+    ],
+    [
+     333,
+     382
+    ],
+    "<AS> QST DE W1AW",
+    [
+     382,
+     396
+    ],
+    [
+     397,
+     400
+    ],
+    "PERCENT",
+    [
+     400,
+     412
+    ],
+    [
+     413,
+     416
+    ],
+    "LINKS TO ARTICLES OR OTHER WEBSITES MENTIONED",
+    [
+     448,
+     450
+    ],
+    "BULLETIN",
+    [
+     468,
+     471
+    ],
+    "IN TELEPRINTER, PACKET, AND INTERNET VERSIONS OF",
+    [
+     493,
+     494
+    ],
+    "PROPAGATION FORECAST BULLETIN ARLP052 GL DE W1AW"
+   ]
   }
  }
 }
